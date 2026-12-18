@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftHonorMapper">
+  <resultMap id="TitleResult" type="com.ruoyi.system.domain.CraftTitle">
+    <id property="titleId" column="title_id"/><result property="name" column="name"/><result property="type" column="type"/><result property="color" column="color"/>
+    <result property="expThreshold" column="exp_threshold"/><result property="board" column="board"/><result property="period" column="period"/>
+    <result property="validDays" column="valid_days"/><result property="status" column="status"/><result property="sortOrder" column="sort_order"/>
+    <result property="holderCount" column="holder_count"/><result property="createTime" column="create_time"/><result property="updateTime" column="update_time"/>
+  </resultMap>
+  <resultMap id="MemberTitleResult" type="com.ruoyi.system.domain.CraftMemberTitle">
+    <id property="id" column="id"/><result property="memberId" column="member_id"/><result property="memberNo" column="member_no"/><result property="memberNickname" column="member_nickname"/>
+    <result property="titleId" column="title_id"/><result property="titleName" column="title_name"/><result property="type" column="type"/><result property="color" column="color"/>
+    <result property="source" column="source"/><result property="periodKey" column="period_key"/><result property="grantBy" column="grant_by"/>
+    <result property="grantTime" column="grant_time"/><result property="expireTime" column="expire_time"/><result property="revoked" column="revoked"/><result property="worn" column="worn"/>
+  </resultMap>
+  <resultMap id="RankResult" type="com.ruoyi.system.domain.CraftRankEntry">
+    <id property="archiveId" column="archive_id"/><result property="periodType" column="period_type"/><result property="periodKey" column="period_key"/>
+    <result property="board" column="board"/><result property="rankNo" column="rank_no"/><result property="memberId" column="member_id"/>
+    <result property="memberNo" column="member_no"/><result property="nickname" column="nickname"/><result property="avatar" column="avatar"/>
+    <result property="titleName" column="title_name"/><result property="titleColor" column="title_color"/>
+    <result property="expValue" column="exp_value"/><result property="doneCount" column="done_count"/><result property="rewardPoints" column="reward_points"/>
+    <result property="rewardStatus" column="reward_status"/><result property="rewardBy" column="reward_by"/><result property="rewardTime" column="reward_time"/>
+  </resultMap>
+
+  <insert id="insertExp">insert ignore into craft_exp_log(member_id,role,bounty_id,exp,create_time) values(#{memberId},#{role},#{bountyId},#{exp},#{time})</insert>
+  <select id="sumExp" resultType="int">select coalesce(sum(exp),0) from craft_exp_log where member_id=#{memberId} <if test="role != null">and role=#{role}</if></select>
+
+  <!-- 信用分上限 100，下限 0 -->
+  <update id="changeCredit">update craft_member set credit_score=greatest(0,least(100,credit_score+#{delta})),update_time=now() where member_id=#{memberId}</update>
+  <select id="selectCredit" resultType="int">select credit_score from craft_member where member_id=#{memberId}</select>
+  <insert id="insertCreditLog">insert into craft_credit_log(member_id,change_value,score_after,reason,bounty_id,operator,create_time) values(#{memberId},#{delta},#{after},#{reason},#{bountyId},#{operator},#{time})</insert>
+  <update id="banMember">update craft_member set banned_until=#{until} where member_id=#{memberId}</update>
+  <update id="addDefault">update craft_member set default_count=default_count+1 where member_id=#{memberId}</update>
+
+  <select id="selectTitleList" parameterType="com.ruoyi.system.domain.CraftTitle" resultMap="TitleResult">
+    select t.*,(select count(1) from craft_member_title mt where mt.title_id=t.title_id and mt.revoked=0 and (mt.expire_time is null or mt.expire_time&gt;now())) as holder_count
+    from craft_title t
+    <where><if test="type != null and type != ''">and t.type=#{type}</if> <if test="status != null and status != ''">and t.status=#{status}</if></where>
+    order by field(t.type,'LEVEL','HONOR','ASSIGNED'), t.sort_order, t.title_id
+  </select>
+  <select id="selectTitleById" resultMap="TitleResult">select * from craft_title where title_id=#{titleId}</select>
+  <select id="selectLevelTitles" resultMap="TitleResult">select * from craft_title where type='LEVEL' and status='0' order by exp_threshold</select>
+  <select id="selectHonorTitle" resultMap="TitleResult">select * from craft_title where type='HONOR' and status='0' and board=#{board} and period=#{period} order by sort_order limit 1</select>
+  <insert id="insertTitle" parameterType="com.ruoyi.system.domain.CraftTitle" useGeneratedKeys="true" keyProperty="titleId">
+    insert into craft_title(name,type,color,exp_threshold,board,period,valid_days,status,sort_order,create_time) values(#{name},#{type},#{color},#{expThreshold},#{board},#{period},#{validDays},#{status},coalesce(#{sortOrder},0),#{createTime})
+  </insert>
+  <update id="updateTitle" parameterType="com.ruoyi.system.domain.CraftTitle">
+    update craft_title set name=#{name},color=#{color},exp_threshold=#{expThreshold},board=#{board},period=#{period},valid_days=#{validDays},status=#{status},sort_order=coalesce(#{sortOrder},0),update_time=#{updateTime}
+    where title_id=#{titleId}
+  </update>
+  <delete id="deleteTitle">delete from craft_title where title_id=#{titleId}</delete>
+  <select id="countHolders" resultType="int">select count(1) from craft_member_title where title_id=#{titleId}</select>
+
+  <select id="selectMemberTitles" resultMap="MemberTitleResult">
+    select mt.*,m.member_no,m.nickname as member_nickname,(m.worn_title_id=mt.id) as worn
+    from craft_member_title mt join craft_member m on m.member_id=mt.member_id
+    <where>
+      <if test="memberId != null">and mt.member_id=#{memberId}</if>
+      <if test="titleId != null">and mt.title_id=#{titleId}</if>
+      <if test="activeOnly">and mt.revoked=0 and (mt.expire_time is null or mt.expire_time&gt;now())</if>
+    </where>
+    order by field(mt.type,'LEVEL','HONOR','ASSIGNED'), mt.grant_time desc, mt.id desc
+  </select>
+  <select id="selectMemberTitleById" resultMap="MemberTitleResult">select mt.*,null as member_no,null as member_nickname,null as worn from craft_member_title mt where mt.id=#{id}</select>
+  <select id="countActiveTitle" resultType="int">
+    select count(1) from craft_member_title where member_id=#{memberId} and title_id=#{titleId} and revoked=0 and (expire_time is null or expire_time&gt;now())
+    <if test="periodKey != null">and period_key=#{periodKey}</if>
+  </select>
+  <insert id="insertMemberTitle" parameterType="com.ruoyi.system.domain.CraftMemberTitle" useGeneratedKeys="true" keyProperty="id">
+    insert into craft_member_title(member_id,title_id,title_name,type,color,source,period_key,grant_by,grant_time,expire_time,revoked)
+    values(#{memberId},#{titleId},#{titleName},#{type},#{color},#{source},#{periodKey},coalesce(#{grantBy},''),#{grantTime},#{expireTime},0)
+  </insert>
+  <update id="revokeMemberTitle">update craft_member_title set revoked=1 where id=#{id} and revoked=0</update>
+  <select id="selectDisplayTitle" resultMap="MemberTitleResult">
+    select mt.*,null as member_no,null as member_nickname,1 as worn from craft_member m join craft_member_title mt on mt.id=m.worn_title_id
+    where m.member_id=#{memberId} and mt.revoked=0 and (mt.expire_time is null or mt.expire_time&gt;now())
+    union all
+    select * from (select mt.*,null as member_no,null as member_nickname,0 as worn from craft_member_title mt
+      where mt.member_id=#{memberId} and mt.type='LEVEL' and mt.revoked=0 order by mt.grant_time desc, mt.id desc limit 1) lv
+    limit 1
+  </select>
+  <update id="wearTitle">update craft_member set worn_title_id=#{id},update_time=now() where member_id=#{memberId}</update>
+  <update id="clearExpiredWorn">
+    update craft_member m join craft_member_title mt on mt.id=m.worn_title_id set m.worn_title_id=null
+    where mt.revoked=1 or (mt.expire_time is not null and mt.expire_time&lt;=#{now})
+  </update>
+
+  <!-- 只统计已完成的悬赏；仲裁全额退回、关闭的悬赏不会产生经验值，自然不计入 -->
+  <sql id="rankBase">
+    <choose>
+      <when test="board == 'TAKER'">
+        select e.member_id, sum(e.exp) as exp_value, count(1) as done_count from craft_exp_log e
+        where e.role='TAKER'<if test="since != null">and e.create_time&gt;=#{since}</if> <if test="until != null">and e.create_time&lt;#{until}</if>
+        group by e.member_id
+      </when>
+      <otherwise>
+        select e.member_id, sum(e.exp) as exp_value, count(1) as done_count from craft_exp_log e
+        where e.role='PUBLISHER'<if test="since != null">and e.create_time&gt;=#{since}</if> <if test="until != null">and e.create_time&lt;#{until}</if>
+        group by e.member_id
+      </otherwise>
+    </choose>
+  </sql>
+  <sql id="rankOrder"><choose><when test="board == 'TAKER'">r.exp_value desc, r.done_count desc</when><otherwise>r.done_count desc, r.exp_value desc</otherwise></choose>, r.member_id</sql>
+  <sql id="titleCols">
+    (select coalesce((select mt.title_name from craft_member_title mt where mt.id=m.worn_title_id and mt.revoked=0 and (mt.expire_time is null or mt.expire_time&gt;now())),
+      (select mt.title_name from craft_member_title mt where mt.member_id=m.member_id and mt.type='LEVEL' and mt.revoked=0 order by mt.grant_time desc, mt.id desc limit 1))) as title_name,
+    (select coalesce((select mt.color from craft_member_title mt where mt.id=m.worn_title_id and mt.revoked=0 and (mt.expire_time is null or mt.expire_time&gt;now())),
+      (select mt.color from craft_member_title mt where mt.member_id=m.member_id and mt.type='LEVEL' and mt.revoked=0 order by mt.grant_time desc, mt.id desc limit 1))) as title_color
+  </sql>
+  <select id="selectLiveRank" resultMap="RankResult">
+    select ranked.*,m.member_no,m.nickname,m.avatar,<include refid="titleCols"/> from (
+      select r.*, row_number() over (order by <include refid="rankOrder"/>) as rank_no from (<include refid="rankBase"/>) r
+    ) ranked join craft_member m on m.member_id=ranked.member_id
+    order by ranked.rank_no limit #{limit}
+  </select>
+  <select id="selectMyRank" resultMap="RankResult">
+    select ranked.*,m.member_no,m.nickname,m.avatar,<include refid="titleCols"/> from (
+      select r.*, row_number() over (order by <include refid="rankOrder"/>) as rank_no from (<include refid="rankBase"/>) r
+    ) ranked join craft_member m on m.member_id=ranked.member_id where ranked.member_id=#{memberId}
+  </select>
+
+  <select id="countArchive" resultType="int">select count(1) from craft_rank_archive where period_key=#{periodKey}</select>
+  <insert id="insertArchive" parameterType="com.ruoyi.system.domain.CraftRankEntry" useGeneratedKeys="true" keyProperty="archiveId">
+    insert into craft_rank_archive(period_type,period_key,board,rank_no,member_id,exp_value,done_count,reward_points,reward_status,create_time)
+    values(#{periodType},#{periodKey},#{board},#{rankNo},#{memberId},#{expValue},#{doneCount},#{rewardPoints},#{rewardStatus},now())
+  </insert>
+  <select id="selectArchive" resultMap="RankResult">
+    select a.*,m.member_no,m.nickname,m.avatar,<include refid="titleCols"/> from craft_rank_archive a join craft_member m on m.member_id=a.member_id
+    where a.period_key=#{periodKey} <if test="board != null and board != ''">and a.board=#{board}</if> order by a.board desc, a.rank_no
+  </select>
+  <select id="selectArchivePeriods" resultType="string">select distinct period_key from craft_rank_archive order by period_key desc</select>
+  <select id="selectArchiveForUpdate" resultMap="RankResult">select * from craft_rank_archive where archive_id=#{archiveId} for update</select>
+  <update id="updateArchiveReward">update craft_rank_archive set reward_status=#{to},reward_by=#{by},reward_time=#{time} where archive_id=#{archiveId} and reward_status=#{from}</update>
+</mapper>

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftWithdrawMapper">
+  <resultMap id="WithdrawResult" type="com.ruoyi.system.domain.CraftWithdraw">
+    <id property="withdrawId" column="withdraw_id"/><result property="withdrawNo" column="withdraw_no"/><result property="memberId" column="member_id"/>
+    <result property="memberNo" column="member_no"/><result property="memberNickname" column="member_nickname"/><result property="memberPhone" column="member_phone"/>
+    <result property="principal" column="principal"/><result property="giftUsed" column="gift_used"/><result property="rebateDebt" column="rebate_debt"/>
+    <result property="giftForfeit" column="gift_forfeit"/><result property="amount" column="amount"/><result property="clawedPoints" column="clawed_points"/>
+    <result property="status" column="status"/><result property="applyTime" column="apply_time"/><result property="reviewBy" column="review_by"/>
+    <result property="reviewTime" column="review_time"/><result property="rejectReason" column="reject_reason"/><result property="completeTime" column="complete_time"/>
+    <collection property="items" ofType="com.ruoyi.system.domain.CraftWithdrawItem" select="selectItems" column="withdraw_id"/>
+  </resultMap>
+  <resultMap id="ItemResult" type="com.ruoyi.system.domain.CraftWithdrawItem">
+    <id property="itemId" column="item_id"/><result property="withdrawId" column="withdraw_id"/><result property="orderId" column="order_id"/>
+    <result property="orderNo" column="order_no"/><result property="amount" column="amount"/><result property="clawedPoints" column="clawed_points"/>
+    <result property="method" column="method"/><result property="status" column="status"/><result property="refundNo" column="refund_no"/><result property="failReason" column="fail_reason"/>
+    <result property="transferMethod" column="transfer_method"/><result property="voucher" column="voucher"/>
+    <result property="handleBy" column="handle_by"/><result property="handleTime" column="handle_time"/>
+  </resultMap>
+  <resultMap id="AgreementResult" type="com.ruoyi.system.domain.CraftAgreement">
+    <id property="code" column="code"/><result property="title" column="title"/><result property="content" column="content"/>
+    <result property="updateBy" column="update_by"/><result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <insert id="insertWithdraw" parameterType="com.ruoyi.system.domain.CraftWithdraw" useGeneratedKeys="true" keyProperty="withdrawId">
+    insert into craft_withdraw(withdraw_no,member_id,principal,gift_used,rebate_debt,gift_forfeit,amount,clawed_points,status,apply_time)
+    values(#{withdrawNo},#{memberId},#{principal},#{giftUsed},#{rebateDebt},#{giftForfeit},#{amount},0,'PENDING',#{applyTime})
+  </insert>
+  <sql id="select">select w.*,m.member_no,m.nickname as member_nickname,m.phone as member_phone from craft_withdraw w join craft_member m on m.member_id=w.member_id</sql>
+  <select id="selectWithdrawById" resultMap="WithdrawResult"><include refid="select"/> where w.withdraw_id=#{withdrawId}</select>
+  <select id="selectWithdrawForUpdate" resultMap="WithdrawResult"><include refid="select"/> where w.withdraw_id=#{withdrawId} for update</select>
+  <select id="selectWithdrawList" parameterType="com.ruoyi.system.domain.CraftWithdraw" resultMap="WithdrawResult">
+    <include refid="select"/>
+    <where>
+      <if test="memberId != null">and w.member_id=#{memberId}</if>
+      <if test="withdrawNo != null and withdrawNo != ''">and w.withdraw_no=#{withdrawNo}</if>
+      <if test="memberNo != null and memberNo != ''">and m.member_no=#{memberNo}</if>
+      <if test="status != null and status != ''">and w.status=#{status}</if>
+      <if test="params.beginTime != null and params.beginTime != ''">and w.apply_time&gt;=#{params.beginTime}</if>
+      <if test="params.endTime != null and params.endTime != ''">and w.apply_time&lt;date_add(#{params.endTime},interval 1 day)</if>
+    </where>
+    order by w.withdraw_id desc
+  </select>
+  <select id="countOpenByMember" resultType="int">select count(1) from craft_withdraw where member_id=#{memberId} and status in ('PENDING','PAYING')</select>
+  <update id="updateApproved" parameterType="com.ruoyi.system.domain.CraftWithdraw">
+    update craft_withdraw set principal=#{principal},gift_used=#{giftUsed},rebate_debt=#{rebateDebt},gift_forfeit=#{giftForfeit},amount=#{amount},clawed_points=#{clawedPoints},
+      status='PAYING',review_by=#{reviewBy},review_time=#{reviewTime}
+    where withdraw_id=#{withdrawId} and status='PENDING'
+  </update>
+  <update id="updateRejected">update craft_withdraw set status='REJECTED',review_by=#{reviewBy},review_time=#{reviewTime},reject_reason=#{reason} where withdraw_id=#{withdrawId} and status='PENDING'</update>
+  <update id="updateCompleted">update craft_withdraw set status='COMPLETED',complete_time=#{completeTime} where withdraw_id=#{withdrawId} and status='PAYING'</update>
+
+  <insert id="insertItem" parameterType="com.ruoyi.system.domain.CraftWithdrawItem" useGeneratedKeys="true" keyProperty="itemId">
+    insert into craft_withdraw_item(withdraw_id,order_id,order_no,amount,clawed_points,method,status) values(#{withdrawId},#{orderId},#{orderNo},#{amount},#{clawedPoints},#{method},'PENDING')
+  </insert>
+  <select id="selectItems" resultMap="ItemResult">select * from craft_withdraw_item where withdraw_id=#{withdrawId} order by item_id</select>
+  <select id="selectItemForUpdate" resultMap="ItemResult">select * from craft_withdraw_item where item_id=#{itemId} for update</select>
+  <update id="updateItem" parameterType="com.ruoyi.system.domain.CraftWithdrawItem">
+    update craft_withdraw_item set method=#{method},status=#{status},refund_no=#{refundNo},transfer_method=#{transferMethod},voucher=#{voucher},handle_by=#{handleBy},handle_time=#{handleTime}
+    where item_id=#{itemId}
+  </update>
+  <select id="countUnfinishedItems" resultType="int">select count(1) from craft_withdraw_item where withdraw_id=#{withdrawId} and status&lt;&gt;'SUCCESS'</select>
+  <select id="selectItemByRefundNoForUpdate" resultMap="ItemResult">select * from craft_withdraw_item where refund_no=#{refundNo} for update</select>
+  <update id="markRefunding">update craft_withdraw_item set status='PROCESSING',refund_no=#{refundNo},fail_reason=null,handle_time=#{now} where item_id=#{itemId} and method='WECHAT' and status in ('PENDING','FAILED')</update>
+  <update id="updateRefundResult">update craft_withdraw_item set status=#{status},fail_reason=#{failReason},handle_by='wechat',handle_time=#{now} where item_id=#{itemId} and status='PROCESSING'</update>
+  <select id="selectProcessingItems" resultMap="ItemResult">select * from craft_withdraw_item where method='WECHAT' and status='PROCESSING' and handle_time&lt;#{before} order by item_id</select>
+
+  <select id="selectAgreements" resultMap="AgreementResult">select * from craft_agreement order by field(code,'USER','PRIVACY','STORED','BOUNTY')</select>
+  <select id="selectAgreement" resultMap="AgreementResult">select * from craft_agreement where code=#{code}</select>
+  <update id="updateAgreement" parameterType="com.ruoyi.system.domain.CraftAgreement">update craft_agreement set content=#{content},update_by=#{updateBy},update_time=#{updateTime} where code=#{code}</update>
+</mapper>

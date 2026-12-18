@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftPointsMapper">
+  <resultMap id="AccountResult" type="com.ruoyi.system.domain.CraftPointsAccount">
+    <id property="memberId" column="member_id"/><result property="available" column="available"/><result property="frozen" column="frozen"/>
+    <result property="totalEarned" column="total_earned"/><result property="version" column="version"/>
+  </resultMap>
+  <resultMap id="LogResult" type="com.ruoyi.system.domain.CraftPointsLog">
+    <id property="logId" column="log_id"/><result property="memberId" column="member_id"/><result property="memberNo" column="member_no"/><result property="memberNickname" column="member_nickname"/>
+    <result property="bizType" column="biz_type"/><result property="bizNo" column="biz_no"/>
+    <result property="changeAvailable" column="change_available"/><result property="changeFrozen" column="change_frozen"/>
+    <result property="availableAfter" column="available_after"/><result property="frozenAfter" column="frozen_after"/>
+    <result property="title" column="title"/><result property="operator" column="operator"/><result property="remark" column="remark"/><result property="createTime" column="create_time"/><result property="logTime" column="create_time"/>
+  </resultMap>
+
+  <select id="selectAccount" resultMap="AccountResult">select * from craft_points_account where member_id=#{memberId}</select>
+  <select id="selectAccountForUpdate" resultMap="AccountResult">select * from craft_points_account where member_id=#{memberId} for update</select>
+  <insert id="insertAccountIfAbsent">insert ignore into craft_points_account(member_id,available,frozen,total_earned,version,create_time,update_time) values(#{memberId},0,0,0,0,sysdate(),sysdate())</insert>
+  <update id="updateAccount">
+    update craft_points_account set available=available+#{changeAvailable},frozen=frozen+#{changeFrozen},total_earned=total_earned+#{earned},version=version+1,update_time=sysdate()
+    where member_id=#{memberId} and version=#{version}
+  </update>
+  <insert id="insertLog" parameterType="com.ruoyi.system.domain.CraftPointsLog" useGeneratedKeys="true" keyProperty="logId">
+    insert into craft_points_log(member_id,biz_type,biz_no,change_available,change_frozen,available_after,frozen_after,title,operator,remark,create_time)
+    values(#{memberId},#{bizType},#{bizNo},#{changeAvailable},#{changeFrozen},#{availableAfter},#{frozenAfter},#{title},#{operator},#{remark},#{createTime})
+  </insert>
+  <select id="selectLogList" parameterType="com.ruoyi.system.domain.CraftPointsLog" resultMap="LogResult">
+    select l.*,m.member_no,m.nickname as member_nickname from craft_points_log l join craft_member m on m.member_id=l.member_id
+    <where>
+      <if test="memberId != null">and l.member_id=#{memberId}</if>
+      <if test="memberNo != null and memberNo != ''">and m.member_no=#{memberNo}</if>
+      <if test="bizType != null and bizType != ''">and l.biz_type=#{bizType}</if>
+      <if test="bizNo != null and bizNo != ''">and l.biz_no=#{bizNo}</if>
+      <if test="params.beginTime != null and params.beginTime != ''">and l.create_time&gt;=#{params.beginTime}</if>
+      <if test="params.endTime != null and params.endTime != ''">and l.create_time&lt;date_add(#{params.endTime},interval 1 day)</if>
+    </where>
+    order by l.log_id desc
+  </select>
+  <select id="selectLogByBiz" resultMap="LogResult">select * from craft_points_log where biz_type=#{bizType} and biz_no=#{bizNo} and member_id=#{memberId}</select>
+</mapper>

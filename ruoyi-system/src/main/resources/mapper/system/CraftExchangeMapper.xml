@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftExchangeMapper">
+  <resultMap id="GoodsResult" type="com.ruoyi.system.domain.CraftExchangeGoods">
+    <id property="goodsId" column="goods_id"/><result property="name" column="name"/><result property="image" column="image"/>
+    <result property="points" column="points"/><result property="stock" column="stock"/><result property="limitPerMember" column="limit_per_member"/>
+    <result property="status" column="status"/><result property="sortOrder" column="sort_order"/>
+    <result property="pendingCount" column="pending_count"/><result property="pickedCount" column="picked_count"/>
+    <result property="createBy" column="create_by"/><result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/><result property="updateTime" column="update_time"/>
+  </resultMap>
+  <resultMap id="OrderResult" type="com.ruoyi.system.domain.CraftExchangeOrder">
+    <id property="orderId" column="order_id"/><result property="orderNo" column="order_no"/><result property="memberId" column="member_id"/>
+    <result property="memberNo" column="member_no"/><result property="memberNickname" column="member_nickname"/>
+    <result property="goodsId" column="goods_id"/><result property="goodsName" column="goods_name"/><result property="goodsImage" column="goods_image"/>
+    <result property="points" column="points"/><result property="status" column="status"/><result property="expireTime" column="expire_time"/>
+    <result property="remindSent" column="remind_sent"/><result property="pickBy" column="pick_by"/><result property="pickTime" column="pick_time"/>
+    <result property="cancelBy" column="cancel_by"/><result property="cancelReason" column="cancel_reason"/><result property="cancelTime" column="cancel_time"/>
+    <result property="createTime" column="create_time"/>
+  </resultMap>
+
+  <sql id="goodsColumns">g.goods_id,g.name,g.image,g.points,g.stock,g.limit_per_member,g.status,g.sort_order,g.create_by,g.create_time,g.update_by,g.update_time</sql>
+  <select id="selectGoodsList" parameterType="com.ruoyi.system.domain.CraftExchangeGoods" resultMap="GoodsResult">
+    select <include refid="goodsColumns"/>,
+      (select count(1) from craft_exchange_order o where o.goods_id=g.goods_id and o.status='PENDING') as pending_count,
+      (select count(1) from craft_exchange_order o where o.goods_id=g.goods_id and o.status='PICKED') as picked_count
+    from craft_exchange_goods g
+    <where>
+      and g.del_flag='0'
+      <if test="name != null and name != ''">and g.name like concat('%',#{name},'%')</if>
+      <if test="status != null and status != ''">and g.status=#{status}</if>
+    </where>
+    order by g.sort_order,g.goods_id desc
+  </select>
+  <select id="selectActiveGoods" resultMap="GoodsResult">
+    select <include refid="goodsColumns"/> from craft_exchange_goods g where g.del_flag='0' and g.status='0' order by g.sort_order,g.goods_id desc
+  </select>
+  <select id="selectGoodsById" resultMap="GoodsResult">select <include refid="goodsColumns"/> from craft_exchange_goods g where g.goods_id=#{goodsId} and g.del_flag='0'</select>
+  <select id="selectGoodsForUpdate" resultMap="GoodsResult">select <include refid="goodsColumns"/> from craft_exchange_goods g where g.goods_id=#{goodsId} and g.del_flag='0' for update</select>
+  <insert id="insertGoods" parameterType="com.ruoyi.system.domain.CraftExchangeGoods" useGeneratedKeys="true" keyProperty="goodsId">
+    insert into craft_exchange_goods(name,image,points,stock,limit_per_member,status,sort_order,create_by,create_time)
+    values(#{name},coalesce(#{image},''),#{points},#{stock},#{limitPerMember},#{status},coalesce(#{sortOrder},0),#{createBy},#{createTime})
+  </insert>
+  <update id="updateGoods" parameterType="com.ruoyi.system.domain.CraftExchangeGoods">
+    update craft_exchange_goods set name=#{name},image=coalesce(#{image},''),points=#{points},stock=#{stock},limit_per_member=#{limitPerMember},
+      status=#{status},sort_order=coalesce(#{sortOrder},0),update_by=#{updateBy},update_time=#{updateTime}
+    where goods_id=#{goodsId} and del_flag='0'
+  </update>
+  <update id="deleteGoodsByIds">
+    update craft_exchange_goods set del_flag='1' where goods_id in <foreach collection="array" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </update>
+  <update id="changeStock">update craft_exchange_goods set stock=stock+#{delta} where goods_id=#{goodsId} and stock+#{delta}&gt;=0</update>
+
+  <select id="countMemberActive" resultType="int">
+    select count(1) from craft_exchange_order where goods_id=#{goodsId} and member_id=#{memberId} and status in ('PENDING','PICKED')
+  </select>
+  <insert id="insertOrder" parameterType="com.ruoyi.system.domain.CraftExchangeOrder" useGeneratedKeys="true" keyProperty="orderId">
+    insert into craft_exchange_order(order_no,member_id,goods_id,goods_name,goods_image,points,status,expire_time,create_time)
+    values(#{orderNo},#{memberId},#{goodsId},#{goodsName},#{goodsImage},#{points},'PENDING',#{expireTime},#{createTime})
+  </insert>
+  <sql id="orderSelect">select o.*,m.member_no,m.nickname as member_nickname from craft_exchange_order o join craft_member m on m.member_id=o.member_id</sql>
+  <select id="selectOrderList" parameterType="com.ruoyi.system.domain.CraftExchangeOrder" resultMap="OrderResult">
+    <include refid="orderSelect"/>
+    <where>
+      <if test="memberId != null">and o.member_id=#{memberId}</if>
+      <if test="memberNo != null and memberNo != ''">and m.member_no=#{memberNo}</if>
+      <if test="orderNo != null and orderNo != ''">and o.order_no=#{orderNo}</if>
+      <if test="goodsName != null and goodsName != ''">and o.goods_name like concat('%',#{goodsName},'%')</if>
+      <if test="status != null and status != ''">
+        <choose>
+          <when test="status == 'CLOSED'">and o.status in ('CANCELLED','EXPIRED')</when>
+          <otherwise>and o.status=#{status}</otherwise>
+        </choose>
+      </if>
+      <if test="params.beginTime != null and params.beginTime != ''">and o.create_time&gt;=#{params.beginTime}</if>
+      <if test="params.endTime != null and params.endTime != ''">and o.create_time&lt;date_add(#{params.endTime},interval 1 day)</if>
+    </where>
+    order by o.order_id desc
+  </select>
+  <select id="selectOrderById" resultMap="OrderResult"><include refid="orderSelect"/> where o.order_id=#{orderId}</select>
+  <select id="selectOrderForUpdate" resultMap="OrderResult">select * from craft_exchange_order where order_id=#{orderId} for update</select>
+  <update id="updatePicked">update craft_exchange_order set status='PICKED',pick_by=#{pickBy},pick_time=#{pickTime} where order_id=#{orderId} and status='PENDING'</update>
+  <update id="updateCancelled">
+    update craft_exchange_order set status=#{status},cancel_by=#{cancelBy},cancel_reason=#{reason},cancel_time=#{cancelTime} where order_id=#{orderId} and status='PENDING'
+  </update>
+  <select id="selectExpiredIds" resultType="long">select order_id from craft_exchange_order where status='PENDING' and expire_time&lt;=#{now} order by order_id limit 500</select>
+  <select id="selectRemindOrders" resultMap="OrderResult">
+    select * from craft_exchange_order where status='PENDING' and remind_sent=0 and expire_time&lt;=#{before} order by order_id limit 500
+  </select>
+  <update id="markReminded">update craft_exchange_order set remind_sent=1 where order_id=#{orderId} and remind_sent=0</update>
+</mapper>

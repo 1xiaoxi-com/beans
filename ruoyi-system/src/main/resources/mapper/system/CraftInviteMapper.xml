@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftInviteMapper">
+  <resultMap id="InviteResult" type="com.ruoyi.system.domain.CraftInvite">
+    <id property="inviteeId" column="invitee_id"/>
+    <result property="inviteeNo" column="invitee_no"/><result property="inviteeNickname" column="invitee_nickname"/><result property="inviteeAvatar" column="invitee_avatar"/>
+    <result property="inviterId" column="inviter_id"/><result property="inviterNo" column="inviter_no"/><result property="inviterNickname" column="inviter_nickname"/>
+    <result property="bindTime" column="bind_time"/><result property="firstSettleId" column="first_settle_id"/><result property="firstSettleTime" column="first_settle_time"/>
+    <result property="riskStatus" column="risk_status"/><result property="riskReason" column="risk_reason"/>
+    <result property="reviewBy" column="review_by"/><result property="reviewTime" column="review_time"/><result property="reviewRemark" column="review_remark"/>
+    <result property="rebateTimes" column="rebate_times"/><result property="rebateTotal" column="rebate_total"/>
+  </resultMap>
+  <resultMap id="RebateResult" type="com.ruoyi.system.domain.CraftRebate">
+    <id property="rebateId" column="rebate_id"/>
+    <result property="inviteeId" column="invitee_id"/><result property="inviteeNo" column="invitee_no"/><result property="inviteeNickname" column="invitee_nickname"/>
+    <result property="inviterId" column="inviter_id"/><result property="inviterNo" column="inviter_no"/><result property="inviterNickname" column="inviter_nickname"/>
+    <result property="settleId" column="settle_id"/><result property="settleNo" column="settle_no"/><result property="rebateType" column="rebate_type"/>
+    <result property="payChannel" column="pay_channel"/><result property="baseAmount" column="base_amount"/><result property="rate" column="rate"/>
+    <result property="amount" column="amount"/><result property="newcomerPoints" column="newcomer_points"/><result property="ruleSnapshot" column="rule_snapshot"/>
+    <result property="status" column="status"/><result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/><result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <insert id="insertInvite" parameterType="com.ruoyi.system.domain.CraftInvite">
+    insert ignore into craft_invite(invitee_id,inviter_id,bind_time,risk_status,risk_reason) values(#{inviteeId},#{inviterId},#{bindTime},#{riskStatus},#{riskReason})
+  </insert>
+  <select id="selectInviteForUpdate" resultMap="InviteResult">select * from craft_invite where invitee_id=#{inviteeId} for update</select>
+  <select id="selectInviteList" parameterType="com.ruoyi.system.domain.CraftInvite" resultMap="InviteResult">
+    select i.*,ee.member_no as invitee_no,ee.nickname as invitee_nickname,ee.avatar as invitee_avatar,er.member_no as inviter_no,er.nickname as inviter_nickname,
+      (select count(1) from craft_rebate r where r.invitee_id=i.invitee_id and r.status='GRANTED') as rebate_times,
+      (select coalesce(sum(r.amount),0) from craft_rebate r where r.invitee_id=i.invitee_id and r.status='GRANTED') as rebate_total
+    from craft_invite i join craft_member ee on ee.member_id=i.invitee_id join craft_member er on er.member_id=i.inviter_id
+    <where>
+      <if test="inviterId != null">and i.inviter_id=#{inviterId}</if>
+      <if test="inviterNo != null and inviterNo != ''">and er.member_no=#{inviterNo}</if>
+      <if test="inviteeNo != null and inviteeNo != ''">and ee.member_no=#{inviteeNo}</if>
+      <if test="riskStatus != null and riskStatus != ''">and i.risk_status=#{riskStatus}</if>
+      <if test="params.arrived != null and params.arrived == '1'">and i.first_settle_id is not null</if>
+      <if test="params.arrived != null and params.arrived == '0'">and i.first_settle_id is null</if>
+      <if test="params.beginTime != null and params.beginTime != ''">and i.bind_time&gt;=#{params.beginTime}</if>
+      <if test="params.endTime != null and params.endTime != ''">and i.bind_time&lt;date_add(#{params.endTime},interval 1 day)</if>
+    </where>
+    order by i.bind_time desc
+  </select>
+  <!-- 按邀请人汇总（PRD 8.5）：邀请人数、到店人数（转化率由页面计算）、累计已发返利。选了绑定日期时只统计这段时间内绑定的关系，累计返利不受日期影响 -->
+  <select id="selectInviterSummary" parameterType="com.ruoyi.system.domain.CraftInvite" resultType="map">
+    select i.inviter_id as inviterId,er.member_no as inviterNo,er.nickname as inviterNickname,
+      count(1) as inviteCount,sum(case when i.first_settle_id is not null then 1 else 0 end) as arrivedCount,
+      (select coalesce(sum(r.amount),0) from craft_rebate r where r.inviter_id=i.inviter_id and r.status='GRANTED') as rebateTotal
+    from craft_invite i join craft_member er on er.member_id=i.inviter_id
+    <where>
+      <if test="inviterNo != null and inviterNo != ''">and er.member_no=#{inviterNo}</if>
+      <if test="params.beginTime != null and params.beginTime != ''">and i.bind_time&gt;=#{params.beginTime}</if>
+      <if test="params.endTime != null and params.endTime != ''">and i.bind_time&lt;date_add(#{params.endTime},interval 1 day)</if>
+    </where>
+    group by i.inviter_id,er.member_no,er.nickname
+    order by inviteCount desc,i.inviter_id
+  </select>
+  <select id="countInvitesSince" resultType="int">select count(1) from craft_invite where inviter_id=#{inviterId} and bind_time&gt;=#{since}</select>
+  <update id="updateFirstSettle">update craft_invite set first_settle_id=#{settleId},first_settle_time=#{settleTime} where invitee_id=#{inviteeId} and first_settle_id is null</update>
+  <!-- 首单被撤销：改为该会员最早一张仍有效且匹配到套餐的消费单；没有则清空，下次到店重新算首次 -->
+  <update id="clearFirstSettle">
+    update craft_invite i
+      left join (select st.settle_id,st.close_time from craft_settlement st
+                 where st.member_id=#{inviteeId} and st.status='DONE' and st.settle_id&lt;&gt;#{settleId}
+                   and exists(select 1 from craft_settlement_item it where it.settle_id=st.settle_id)
+                 order by st.settle_id limit 1) n on 1=1
+    set i.first_settle_id=n.settle_id, i.first_settle_time=n.close_time
+    where i.invitee_id=#{inviteeId} and i.first_settle_id=#{settleId}
+  </update>
+  <update id="updateRisk">update craft_invite set risk_status=#{riskStatus},risk_reason=#{riskReason} where invitee_id=#{inviteeId}</update>
+  <update id="reviewInvite">
+    update craft_invite set risk_status=#{riskStatus},review_by=#{reviewBy},review_time=#{reviewTime},review_remark=#{reviewRemark} where invitee_id=#{inviteeId} and risk_status='SUSPECT'
+  </update>
+
+  <insert id="insertRebate" parameterType="com.ruoyi.system.domain.CraftRebate" useGeneratedKeys="true" keyProperty="rebateId">
+    insert into craft_rebate(invitee_id,inviter_id,settle_id,settle_no,rebate_type,pay_channel,base_amount,rate,amount,newcomer_points,rule_snapshot,status,create_time)
+    values(#{inviteeId},#{inviterId},#{settleId},#{settleNo},#{rebateType},#{payChannel},#{baseAmount},#{rate},#{amount},#{newcomerPoints},#{ruleSnapshot},#{status},#{createTime})
+  </insert>
+  <select id="selectRebateBySettleForUpdate" resultMap="RebateResult">select * from craft_rebate where settle_id=#{settleId} for update</select>
+  <select id="selectRebatesByInviteeForUpdate" resultMap="RebateResult">select * from craft_rebate where invitee_id=#{inviteeId} and status=#{status} order by rebate_id for update</select>
+  <!-- 已发放或待审核的返利计入次数上限 -->
+  <select id="countEffectiveRebates" resultType="int">select count(1) from craft_rebate where invitee_id=#{inviteeId} and status in ('GRANTED','PENDING')</select>
+  <update id="updateRebateStatus">update craft_rebate set status=#{status},update_by=#{updateBy},update_time=#{updateTime} where rebate_id=#{rebateId} and status=#{fromStatus}</update>
+  <select id="selectRebateList" parameterType="com.ruoyi.system.domain.CraftRebate" resultMap="RebateResult">
+    select r.*,ee.member_no as invitee_no,ee.nickname as invitee_nickname,er.member_no as inviter_no,er.nickname as inviter_nickname
+    from craft_rebate r join craft_member ee on ee.member_id=r.invitee_id join craft_member er on er.member_id=r.inviter_id
+    <where>
+      <if test="inviterId != null">and r.inviter_id=#{inviterId}</if>
+      <if test="inviterNo != null and inviterNo != ''">and er.member_no=#{inviterNo}</if>
+      <if test="inviteeNo != null and inviteeNo != ''">and ee.member_no=#{inviteeNo}</if>
+      <if test="settleNo != null and settleNo != ''">and r.settle_no=#{settleNo}</if>
+      <if test="rebateType != null and rebateType != ''">and r.rebate_type=#{rebateType}</if>
+      <if test="status != null and status != ''">and r.status=#{status}</if>
+      <if test="params.beginTime != null and params.beginTime != ''">and r.create_time&gt;=#{params.beginTime}</if>
+      <if test="params.endTime != null and params.endTime != ''">and r.create_time&lt;date_add(#{params.endTime},interval 1 day)</if>
+    </where>
+    order by r.rebate_id desc
+  </select>
+  <select id="selectInviteStats" resultType="java.util.HashMap">
+    select count(1) as invited, coalesce(sum(case when first_settle_id is not null then 1 else 0 end),0) as arrived,
+      (select coalesce(sum(amount),0) from craft_rebate where inviter_id=#{inviterId} and status='GRANTED') as rebate_total
+    from craft_invite where inviter_id=#{inviterId}
+  </select>
+</mapper>

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftBalanceMapper">
+  <resultMap id="AccountResult" type="com.ruoyi.system.domain.CraftBalanceAccount">
+    <id property="memberId" column="member_id"/><result property="principal" column="principal"/><result property="gift" column="gift"/>
+    <result property="rebate" column="rebate"/><result property="withdrawFrozen" column="withdraw_frozen"/><result property="giftUsed" column="gift_used"/>
+    <result property="version" column="version"/>
+  </resultMap>
+  <resultMap id="LogResult" type="com.ruoyi.system.domain.CraftBalanceLog">
+    <id property="logId" column="log_id"/><result property="memberId" column="member_id"/><result property="memberNo" column="member_no"/><result property="memberNickname" column="member_nickname"/>
+    <result property="bizType" column="biz_type"/><result property="bizNo" column="biz_no"/>
+    <result property="changePrincipal" column="change_principal"/><result property="changeGift" column="change_gift"/><result property="changeRebate" column="change_rebate"/>
+    <result property="principalAfter" column="principal_after"/><result property="giftAfter" column="gift_after"/><result property="rebateAfter" column="rebate_after"/>
+    <result property="title" column="title"/><result property="operator" column="operator"/><result property="remark" column="remark"/><result property="createTime" column="create_time"/><result property="logTime" column="create_time"/>
+  </resultMap>
+
+  <select id="selectAccount" resultMap="AccountResult">select * from craft_balance_account where member_id=#{memberId}</select>
+  <select id="selectAccountForUpdate" resultMap="AccountResult">select * from craft_balance_account where member_id=#{memberId} for update</select>
+  <insert id="insertAccountIfAbsent">insert ignore into craft_balance_account(member_id,principal,gift,rebate,withdraw_frozen,gift_used,version,create_time,update_time) values(#{memberId},0,0,0,0,0,0,now(),now())</insert>
+  <!-- 直接写入变动后的值：调用方已持有行锁并做完扣款顺序计算，version 兜底防止漏锁 -->
+  <update id="updateAccount">
+    update craft_balance_account set principal=#{principal},gift=#{gift},rebate=#{rebate},gift_used=#{giftUsed},version=version+1,update_time=now()
+    where member_id=#{memberId} and version=#{version}
+  </update>
+  <!-- 提现冻结 / 解冻本金：冻结额不超过本金 -->
+  <update id="changeFrozen">
+    update craft_balance_account set withdraw_frozen=withdraw_frozen+#{delta},version=version+1,update_time=now()
+    where member_id=#{memberId} and withdraw_frozen+#{delta}&gt;=0 and withdraw_frozen+#{delta}&lt;=principal
+  </update>
+  <!-- 提现审核通过：解除冻结、已使用赠送金清零（已扣回） -->
+  <update id="settleWithdraw">
+    update craft_balance_account set withdraw_frozen=withdraw_frozen-#{frozen},gift_used=0,version=version+1,update_time=now()
+    where member_id=#{memberId} and withdraw_frozen&gt;=#{frozen}
+  </update>
+  <insert id="insertLog" parameterType="com.ruoyi.system.domain.CraftBalanceLog" useGeneratedKeys="true" keyProperty="logId">
+    insert into craft_balance_log(member_id,biz_type,biz_no,change_principal,change_gift,change_rebate,principal_after,gift_after,rebate_after,title,operator,remark,create_time)
+    values(#{memberId},#{bizType},#{bizNo},#{changePrincipal},#{changeGift},#{changeRebate},#{principalAfter},#{giftAfter},#{rebateAfter},#{title},#{operator},#{remark},#{createTime})
+  </insert>
+  <select id="selectLogList" parameterType="com.ruoyi.system.domain.CraftBalanceLog" resultMap="LogResult">
+    select l.*,m.member_no,m.nickname as member_nickname from craft_balance_log l join craft_member m on m.member_id=l.member_id
+    <where>
+      <if test="memberId != null">and l.member_id=#{memberId}</if>
+      <if test="memberNo != null and memberNo != ''">and m.member_no=#{memberNo}</if>
+      <if test="bizType != null and bizType != ''">and l.biz_type=#{bizType}</if>
+      <if test="bizNo != null and bizNo != ''">and l.biz_no=#{bizNo}</if>
+      <if test="params.beginTime != null and params.beginTime != ''">and l.create_time&gt;=#{params.beginTime}</if>
+      <if test="params.endTime != null and params.endTime != ''">and l.create_time&lt;date_add(#{params.endTime},interval 1 day)</if>
+    </where>
+    order by l.log_id desc
+  </select>
+  <select id="selectLogByBiz" resultMap="LogResult">select * from craft_balance_log where biz_type=#{bizType} and biz_no=#{bizNo} and member_id=#{memberId}</select>
+</mapper>

@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftStatsMapper">
+
+  <!-- 结算渠道统计（PRD 8.7）：各渠道开台数、关联会员比例、储值占比 -->
+  <select id="channelDaily" resultType="java.util.LinkedHashMap">
+    select date_format(create_time,'%Y-%m-%d') as day, pay_channel as channel, count(1) as total,
+      sum(case when member_id is not null then 1 else 0 end) as memberCount,
+      coalesce(sum(deduct_amount),0) as storedAmount
+    from craft_settlement
+    where status='DONE' and create_time &gt;= #{begin} and create_time &lt; #{end}
+    group by date_format(create_time,'%Y-%m-%d'), pay_channel
+    order by day desc, pay_channel
+  </select>
+  <select id="channelSummary" resultType="java.util.LinkedHashMap">
+    select pay_channel as channel, count(1) as total,
+      sum(case when member_id is not null then 1 else 0 end) as memberCount,
+      coalesce(sum(deduct_amount),0) as storedAmount,
+      coalesce(sum(stored_amount),0) as packageAmount
+    from craft_settlement
+    where status='DONE' and create_time &gt;= #{begin} and create_time &lt; #{end}
+    group by pay_channel
+  </select>
+
+  <!-- 套餐匹配统计：各套餐被匹配次数、其中店员改选次数 -->
+  <select id="packageMatch" resultType="java.util.LinkedHashMap">
+    select matched_package_id as packageId, matched_package_name as packageName, biz_type as bizType,
+      count(1) as matchCount, sum(changed) as changedCount
+    from craft_settlement
+    where status='DONE' and create_time &gt;= #{begin} and create_time &lt; #{end}
+    group by matched_package_id, matched_package_name, biz_type
+    order by matchCount desc
+  </select>
+  <select id="changeReasons" resultType="java.util.LinkedHashMap">
+    select change_reason as reason, count(1) as total
+    from craft_settlement
+    where status='DONE' and changed=1 and create_time &gt;= #{begin} and create_time &lt; #{end}
+    group by change_reason
+    order by total desc
+  </select>
+
+  <!-- 会员与储值 -->
+  <select id="memberDaily" resultType="java.util.LinkedHashMap">
+    select date_format(create_time,'%Y-%m-%d') as day, count(1) as total
+    from craft_member
+    where create_time &gt;= #{begin} and create_time &lt; #{end}
+    group by date_format(create_time,'%Y-%m-%d')
+    order by day desc
+  </select>
+  <select id="memberSources" resultType="java.util.LinkedHashMap">
+    select coalesce(register_source,'DIRECT') as source, count(1) as total
+    from craft_member
+    where create_time &gt;= #{begin} and create_time &lt; #{end}
+    group by coalesce(register_source,'DIRECT')
+    order by total desc
+  </select>
+  <select id="rechargeSummary" resultType="java.util.LinkedHashMap">
+    select count(1) as orders, coalesce(sum(amount),0) as amount, coalesce(sum(gift_amount),0) as gift, coalesce(sum(gift_points),0) as giftPoints
+    from craft_recharge_order
+    where status='PAID' and pay_time &gt;= #{begin} and pay_time &lt; #{end}
+  </select>
+  <select id="consumeSummary" resultType="java.util.LinkedHashMap">
+    select count(1) as orders, coalesce(sum(deduct_amount),0) as amount, coalesce(sum(points),0) as points
+    from craft_settlement
+    where status='DONE' and pay_channel='STORED' and create_time &gt;= #{begin} and create_time &lt; #{end}
+  </select>
+  <select id="withdrawSummary" resultType="java.util.LinkedHashMap">
+    select count(1) as orders, coalesce(sum(amount),0) as amount,
+      sum(case when status='COMPLETED' then 1 else 0 end) as completed
+    from craft_withdraw
+    where status in ('PAYING','COMPLETED') and review_time &gt;= #{begin} and review_time &lt; #{end}
+  </select>
+  <!-- 期末余额：每个会员在 end 之前的最后一条流水；本金作为门店负债参考（PRD 8.7） -->
+  <select id="balanceEnd" resultType="java.util.LinkedHashMap">
+    select coalesce(sum(l.principal_after),0) as principal, coalesce(sum(l.gift_after),0) as gift, coalesce(sum(l.rebate_after),0) as rebate
+    from craft_balance_log l
+    join (select member_id, max(log_id) as log_id from craft_balance_log where create_time &lt; #{end} group by member_id) t on t.log_id=l.log_id
+  </select>
+
+  <!-- 积分：按业务类型汇总，期末可用 / 冻结 -->
+  <select id="pointsByType" resultType="java.util.LinkedHashMap">
+    select biz_type as bizType, title,
+      coalesce(sum(change_available),0) as availableChange, coalesce(sum(change_frozen),0) as frozenChange,
+      count(1) as total
+    from craft_points_log
+    where create_time &gt;= #{begin} and create_time &lt; #{end}
+    group by biz_type, title
+    order by availableChange desc
+  </select>
+  <select id="pointsEnd" resultType="java.util.LinkedHashMap">
+    select coalesce(sum(l.available_after),0) as available, coalesce(sum(l.frozen_after),0) as frozen
+    from craft_points_log l
+    join (select member_id, max(log_id) as log_id from craft_points_log where create_time &lt; #{end} group by member_id) t on t.log_id=l.log_id
+  </select>
+
+  <!-- 邀请：注册数、到店转化、返利发放 -->
+  <select id="inviteSummary" resultType="java.util.LinkedHashMap">
+    select
+      (select count(1) from craft_invite where bind_time &gt;= #{begin} and bind_time &lt; #{end}) as inviteCount,
+      (select count(1) from craft_invite where first_settle_time &gt;= #{begin} and first_settle_time &lt; #{end}) as convertedCount,
+      (select coalesce(sum(amount),0) from craft_rebate where status='GRANTED' and create_time &gt;= #{begin} and create_time &lt; #{end}) as rebateAmount,
+      (select coalesce(sum(newcomer_points),0) from craft_rebate where status='GRANTED' and create_time &gt;= #{begin} and create_time &lt; #{end}) as newcomerPoints
+  </select>
+
+  <!-- 悬赏：发布数、完成数、平均完成时长（接单到完成）、申诉率（申诉数 / 接单数） -->
+  <select id="bountySummary" resultType="java.util.LinkedHashMap">
+    select
+      (select count(1) from craft_bounty where create_time &gt;= #{begin} and create_time &lt; #{end}) as publishCount,
+      (select count(1) from craft_bounty where status='DONE' and finish_time &gt;= #{begin} and finish_time &lt; #{end}) as doneCount,
+      (select coalesce(round(avg(timestampdiff(minute, taken_time, finish_time))),0) from craft_bounty
+        where status='DONE' and taken_time is not null and finish_time &gt;= #{begin} and finish_time &lt; #{end}) as avgMinutes,
+      (select count(1) from craft_bounty where taken_time &gt;= #{begin} and taken_time &lt; #{end}) as takeCount,
+      (select count(1) from craft_bounty_appeal where create_time &gt;= #{begin} and create_time &lt; #{end}) as appealCount
+  </select>
+
+  <!-- 工作台（PRD 8.7）：今日开台、今日储值扣款、今日发放积分、待处理事项 -->
+  <select id="workbench" resultType="java.util.LinkedHashMap">
+    select
+      (select count(1) from craft_table_session where open_time &gt;= #{begin} and open_time &lt; #{end}) as todaySessions,
+      (select coalesce(sum(deduct_amount),0) from craft_settlement where status='DONE' and pay_channel='STORED' and create_time &gt;= #{begin} and create_time &lt; #{end}) as todayStoredAmount,
+      (select coalesce(sum(points),0) from craft_settlement where status='DONE' and create_time &gt;= #{begin} and create_time &lt; #{end}) as todayPoints,
+      (select count(1) from craft_bounty where status='REVIEWING') as pendingBounty,
+      (select count(1) from craft_bounty where status='ACCEPTING') as pendingDeposit,
+      (select count(1) from craft_bounty_appeal where status='OPEN') as openAppeal,
+      (select count(1) from craft_exchange_order where status='PENDING') as pendingExchange
+  </select>
+</mapper>

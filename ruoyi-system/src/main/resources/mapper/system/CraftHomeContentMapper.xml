@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftHomeContentMapper">
+  <resultMap id="BannerResult" type="com.ruoyi.system.domain.CraftBanner">
+    <id property="bannerId" column="banner_id"/>
+    <result property="title" column="title"/>
+    <result property="subTitle" column="sub_title"/>
+    <result property="tag" column="tag"/>
+    <result property="imageUrl" column="image_url"/>
+    <result property="bgStart" column="bg_start"/>
+    <result property="bgEnd" column="bg_end"/>
+    <result property="linkType" column="link_type"/>
+    <result property="linkUrl" column="link_url"/>
+    <result property="sortOrder" column="sort_order"/>
+    <result property="status" column="status"/>
+    <result property="startTime" column="start_time"/>
+    <result property="endTime" column="end_time"/>
+    <result property="createBy" column="create_by"/>
+    <result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <resultMap id="NoticeResult" type="com.ruoyi.system.domain.CraftNotice">
+    <id property="noticeId" column="notice_id"/>
+    <result property="content" column="content"/>
+    <result property="linkType" column="link_type"/>
+    <result property="linkUrl" column="link_url"/>
+    <result property="sortOrder" column="sort_order"/>
+    <result property="status" column="status"/>
+    <result property="startTime" column="start_time"/>
+    <result property="endTime" column="end_time"/>
+    <result property="createBy" column="create_by"/>
+    <result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <!-- ===================== 轮播图 ===================== -->
+  <sql id="bannerColumns">banner_id,title,sub_title,tag,image_url,bg_start,bg_end,link_type,link_url,sort_order,status,start_time,end_time,create_by,create_time,update_by,update_time</sql>
+
+  <select id="selectBannerList" parameterType="com.ruoyi.system.domain.CraftBanner" resultMap="BannerResult">
+    select <include refid="bannerColumns"/> from craft_banner
+    <where>
+      <if test="title != null and title != ''">and title like concat('%',#{title},'%')</if>
+      <if test="status != null and status != ''">and status=#{status}</if>
+    </where>
+    order by sort_order asc,banner_id desc
+  </select>
+
+  <select id="selectBannerById" parameterType="Long" resultMap="BannerResult">
+    select <include refid="bannerColumns"/> from craft_banner where banner_id=#{bannerId}
+  </select>
+
+  <insert id="insertBanner" parameterType="com.ruoyi.system.domain.CraftBanner" useGeneratedKeys="true" keyProperty="bannerId">
+    insert into craft_banner(title,sub_title,tag,image_url,bg_start,bg_end,link_type,link_url,sort_order,status,start_time,end_time,create_by,create_time)
+    values(#{title},#{subTitle},#{tag},#{imageUrl},#{bgStart},#{bgEnd},#{linkType},#{linkUrl},#{sortOrder},#{status},#{startTime},#{endTime},#{createBy},sysdate())
+  </insert>
+
+  <update id="updateBanner" parameterType="com.ruoyi.system.domain.CraftBanner">
+    update craft_banner set title=#{title},sub_title=#{subTitle},tag=#{tag},image_url=#{imageUrl},bg_start=#{bgStart},bg_end=#{bgEnd},
+      link_type=#{linkType},link_url=#{linkUrl},sort_order=#{sortOrder},status=#{status},start_time=#{startTime},end_time=#{endTime},
+      update_by=#{updateBy},update_time=sysdate()
+    where banner_id=#{bannerId}
+  </update>
+
+  <update id="updateBannerStatus" parameterType="com.ruoyi.system.domain.CraftBanner">
+    update craft_banner set status=#{status},update_by=#{updateBy},update_time=sysdate() where banner_id=#{bannerId}
+  </update>
+
+  <delete id="deleteBannerById">delete from craft_banner where banner_id=#{bannerId}</delete>
+
+  <select id="selectActiveBanners" resultMap="BannerResult">
+    select <include refid="bannerColumns"/> from craft_banner
+    where status='0'
+      and (start_time is null or start_time &lt;= #{now})
+      and (end_time is null or end_time &gt; #{now})
+    order by sort_order asc,banner_id desc
+    limit #{limit}
+  </select>
+
+  <!-- ===================== 公告 ===================== -->
+  <sql id="noticeColumns">notice_id,content,link_type,link_url,sort_order,status,start_time,end_time,create_by,create_time,update_by,update_time</sql>
+
+  <select id="selectNoticeList" parameterType="com.ruoyi.system.domain.CraftNotice" resultMap="NoticeResult">
+    select <include refid="noticeColumns"/> from craft_notice
+    <where>
+      <if test="content != null and content != ''">and content like concat('%',#{content},'%')</if>
+      <if test="status != null and status != ''">and status=#{status}</if>
+    </where>
+    order by sort_order asc,notice_id desc
+  </select>
+
+  <select id="selectNoticeById" parameterType="Long" resultMap="NoticeResult">
+    select <include refid="noticeColumns"/> from craft_notice where notice_id=#{noticeId}
+  </select>
+
+  <insert id="insertNotice" parameterType="com.ruoyi.system.domain.CraftNotice" useGeneratedKeys="true" keyProperty="noticeId">
+    insert into craft_notice(content,link_type,link_url,sort_order,status,start_time,end_time,create_by,create_time)
+    values(#{content},#{linkType},#{linkUrl},#{sortOrder},#{status},#{startTime},#{endTime},#{createBy},sysdate())
+  </insert>
+
+  <update id="updateNotice" parameterType="com.ruoyi.system.domain.CraftNotice">
+    update craft_notice set content=#{content},link_type=#{linkType},link_url=#{linkUrl},sort_order=#{sortOrder},status=#{status},
+      start_time=#{startTime},end_time=#{endTime},update_by=#{updateBy},update_time=sysdate()
+    where notice_id=#{noticeId}
+  </update>
+
+  <update id="updateNoticeStatus" parameterType="com.ruoyi.system.domain.CraftNotice">
+    update craft_notice set status=#{status},update_by=#{updateBy},update_time=sysdate() where notice_id=#{noticeId}
+  </update>
+
+  <delete id="deleteNoticeById">delete from craft_notice where notice_id=#{noticeId}</delete>
+
+  <select id="selectActiveNotices" resultMap="NoticeResult">
+    select <include refid="noticeColumns"/> from craft_notice
+    where status='0'
+      and (start_time is null or start_time &lt;= #{now})
+      and (end_time is null or end_time &gt; #{now})
+    order by sort_order asc,notice_id desc
+    limit #{limit}
+  </select>
+</mapper>

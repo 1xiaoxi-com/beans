@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftMessageMapper">
+  <resultMap id="MessageResult" type="com.ruoyi.system.domain.CraftMessage">
+    <id property="messageId" column="message_id"/><result property="memberId" column="member_id"/><result property="type" column="type"/>
+    <result property="title" column="title"/><result property="content" column="content"/><result property="linkUrl" column="link_url"/>
+    <result property="readFlag" column="read_flag"/><result property="createTime" column="create_time"/>
+  </resultMap>
+
+  <insert id="insertMessage" parameterType="com.ruoyi.system.domain.CraftMessage" useGeneratedKeys="true" keyProperty="messageId">
+    insert into craft_message(member_id,type,title,content,link_url,read_flag,create_time) values(#{memberId},#{type},#{title},#{content},#{linkUrl},0,#{createTime})
+  </insert>
+  <select id="selectMemberMessages" resultMap="MessageResult">
+    select * from craft_message where member_id=#{memberId}
+    <if test="type != null and type != ''">and type=#{type}</if>
+    order by message_id desc
+  </select>
+  <select id="countUnread" resultType="int">select count(1) from craft_message where member_id=#{memberId} and read_flag=0</select>
+  <update id="markRead">update craft_message set read_flag=1 where member_id=#{memberId} and message_id=#{messageId} and read_flag=0</update>
+  <update id="markAllRead">update craft_message set read_flag=1 where member_id=#{memberId} and read_flag=0</update>
+</mapper>

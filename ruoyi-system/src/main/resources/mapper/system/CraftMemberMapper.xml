@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftMemberMapper">
+  <resultMap id="MemberResult" type="com.ruoyi.system.domain.CraftMember">
+    <id property="memberId" column="member_id"/>
+    <result property="memberNo" column="member_no"/>
+    <result property="registerSource" column="register_source"/>
+    <result property="registerScene" column="register_scene"/>
+    <result property="creditScore" column="credit_score"/>
+    <result property="bannedUntil" column="banned_until"/>
+    <result property="defaultCount" column="default_count"/>
+    <result property="wornTitleId" column="worn_title_id"/>
+    <result property="openid" column="openid"/>
+    <result property="unionid" column="unionid"/>
+    <result property="nickname" column="nickname"/>
+    <result property="avatar" column="avatar"/>
+    <result property="phone" column="phone"/>
+    <result property="countryCode" column="country_code"/>
+    <result property="phoneBindTime" column="phone_bind_time"/>
+    <result property="status" column="status"/>
+    <result property="lastLoginTime" column="last_login_time"/>
+    <result property="lastLoginIp" column="last_login_ip"/>
+    <result property="createTime" column="create_time"/>
+    <result property="updateTime" column="update_time"/>
+    <result property="inviterNo" column="inviter_no"/>
+    <result property="inviterNickname" column="inviter_nickname"/>
+    <result property="balance" column="balance"/>
+    <result property="points" column="points"/>
+    <result property="titleName" column="title_name"/><result property="totalConsume" column="total_consume"/><result property="settleCount" column="settle_count"/>
+  </resultMap>
+
+  <sql id="columns">member_id,member_no,register_source,register_scene,credit_score,banned_until,default_count,worn_title_id,openid,unionid,nickname,avatar,phone,country_code,phone_bind_time,status,last_login_time,last_login_ip,create_time,update_time</sql>
+
+  <select id="selectMemberList" parameterType="com.ruoyi.system.domain.CraftMember" resultMap="MemberResult">
+    select m.member_id,m.member_no,m.register_source,m.register_scene,m.credit_score,m.banned_until,m.default_count,m.worn_title_id,m.openid,m.unionid,m.nickname,m.avatar,m.phone,m.country_code,m.phone_bind_time,
+      m.status,m.last_login_time,m.last_login_ip,m.create_time,m.update_time,
+      er.member_no as inviter_no,er.nickname as inviter_nickname,
+      coalesce(b.principal-b.withdraw_frozen+b.gift+b.rebate,0) as balance,coalesce(p.available,0) as points,
+      (select coalesce(
+        (select mt.title_name from craft_member_title mt where mt.id=m.worn_title_id and mt.revoked=0 and (mt.expire_time is null or mt.expire_time&gt;now())),
+        (select mt.title_name from craft_member_title mt where mt.member_id=m.member_id and mt.type='LEVEL' and mt.revoked=0 order by mt.grant_time desc, mt.id desc limit 1))) as title_name,
+      (select coalesce(sum(st.deduct_amount),0) from craft_settlement st where st.member_id=m.member_id and st.status='DONE') as total_consume,
+      (select count(1) from craft_settlement st where st.member_id=m.member_id and st.status='DONE') as settle_count
+    from craft_member m
+    left join craft_invite i on i.invitee_id=m.member_id left join craft_member er on er.member_id=i.inviter_id
+    left join craft_balance_account b on b.member_id=m.member_id left join craft_points_account p on p.member_id=m.member_id
+    <where>
+      <if test="memberNo != null and memberNo != ''">and m.member_no=#{memberNo}</if>
+      <if test="registerSource != null and registerSource != ''">and m.register_source=#{registerSource}</if>
+      <if test="inviterNo != null and inviterNo != ''">and er.member_no=#{inviterNo}</if>
+      <if test="nickname != null and nickname != ''">and m.nickname like concat('%',#{nickname},'%')</if>
+      <if test="phone != null and phone != ''">and m.phone like concat('%',#{phone},'%')</if>
+      <if test="status != null and status != ''">and m.status=#{status}</if>
+      <if test="params.beginTime != null and params.beginTime != ''">and date_format(m.create_time,'%Y%m%d') &gt;= date_format(#{params.beginTime},'%Y%m%d')</if>
+      <if test="params.endTime != null and params.endTime != ''">and date_format(m.create_time,'%Y%m%d') &lt;= date_format(#{params.endTime},'%Y%m%d')</if>
+    </where>
+    order by m.member_id desc
+  </select>
+
+  <select id="selectMemberById" parameterType="Long" resultMap="MemberResult">
+    select <include refid="columns"/> from craft_member where member_id=#{memberId}
+  </select>
+
+  <select id="selectMemberByOpenid" parameterType="String" resultMap="MemberResult">
+    select <include refid="columns"/> from craft_member where openid=#{openid}
+  </select>
+
+  <insert id="insertMember" parameterType="com.ruoyi.system.domain.CraftMember" useGeneratedKeys="true" keyProperty="memberId">
+    insert into craft_member(openid,unionid,nickname,avatar,register_source,register_scene,status,last_login_time,last_login_ip,create_time,update_time)
+    values(#{openid},#{unionid},'','',coalesce(#{registerSource},'DIRECT'),#{registerScene},'0',#{createTime},#{lastLoginIp},#{createTime},#{createTime})
+  </insert>
+
+  <update id="updateLogin" parameterType="com.ruoyi.system.domain.CraftMember">
+    update craft_member set
+      <if test="unionid != null and unionid != ''">unionid=#{unionid},</if>
+      last_login_time=sysdate(),last_login_ip=#{lastLoginIp}
+    where member_id=#{memberId}
+  </update>
+
+  <update id="updateProfile" parameterType="com.ruoyi.system.domain.CraftMember">
+    update craft_member
+    <set>
+      <if test="nickname != null">nickname=#{nickname},</if>
+      <if test="avatar != null">avatar=#{avatar},</if>
+      update_time=sysdate()
+    </set>
+    where member_id=#{memberId}
+  </update>
+
+  <update id="updatePhone" parameterType="com.ruoyi.system.domain.CraftMember">
+    update craft_member set phone=#{phone},country_code=#{countryCode},phone_bind_time=sysdate(),update_time=sysdate() where member_id=#{memberId}
+  </update>
+
+  <!-- 会员号 D + 7 位数字，由自增 ID 推导，注册后写入一次 -->
+  <update id="fillMemberNo">
+    update craft_member set member_no=concat('D',lpad(member_id,7,'0')) where member_id=#{memberId} and member_no is null
+  </update>
+
+  <!-- 店员识别会员：精确匹配会员号或手机号，只返回正常状态的会员 -->
+  <select id="selectMemberByKeyword" parameterType="String" resultMap="MemberResult">
+    select <include refid="columns"/> from craft_member where status='0' and (member_no=#{keyword} or phone=#{keyword}) limit 2
+  </select>
+
+  <update id="updateStatus" parameterType="com.ruoyi.system.domain.CraftMember">
+    update craft_member set status=#{status},update_time=sysdate() where member_id=#{memberId}
+  </update>
+</mapper>

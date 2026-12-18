@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftInboundMapper">
+  <resultMap id="InboundResult" type="com.ruoyi.system.domain.CraftInbound">
+    <id property="inboundId" column="inbound_id"/>
+    <result property="itemName" column="item_name"/>
+    <result property="storeName" column="store_name"/>
+    <result property="storeType" column="store_type"/>
+    <result property="quantity" column="quantity"/>
+    <result property="totalAmount" column="total_amount"/>
+    <result property="purchaseTime" column="purchase_time"/>
+    <result property="remark" column="remark"/>
+    <result property="createBy" column="create_by"/>
+    <result property="createTime" column="create_time"/>
+  </resultMap>
+
+  <sql id="columns">inbound_id,item_name,store_name,store_type,quantity,total_amount,purchase_time,remark,create_by,create_time</sql>
+
+  <select id="selectInboundList" parameterType="com.ruoyi.system.domain.CraftInbound" resultMap="InboundResult">
+    select <include refid="columns"/> from craft_inbound
+    <where>
+      <if test="itemName != null and itemName != ''">and item_name like concat('%',#{itemName},'%')</if>
+      <if test="storeName != null and storeName != ''">and store_name like concat('%',#{storeName},'%')</if>
+      <if test="storeType != null and storeType != ''">and store_type=#{storeType}</if>
+    </where>
+    order by purchase_time desc,inbound_id desc
+  </select>
+
+  <select id="selectInboundById" parameterType="Long" resultMap="InboundResult">
+    select <include refid="columns"/> from craft_inbound where inbound_id=#{inboundId}
+  </select>
+
+  <insert id="insertInbound" parameterType="com.ruoyi.system.domain.CraftInbound" useGeneratedKeys="true" keyProperty="inboundId">
+    insert into craft_inbound(item_name,store_name,store_type,quantity,total_amount,purchase_time,remark,create_by,create_time)
+    values(#{itemName},#{storeName},#{storeType},#{quantity},#{totalAmount},#{purchaseTime},#{remark},#{createBy},sysdate())
+  </insert>
+
+  <update id="updateInbound" parameterType="com.ruoyi.system.domain.CraftInbound">
+    update craft_inbound set item_name=#{itemName},store_name=#{storeName},store_type=#{storeType},quantity=#{quantity},total_amount=#{totalAmount},purchase_time=#{purchaseTime},remark=#{remark},update_by=#{updateBy},update_time=sysdate() where inbound_id=#{inboundId}
+  </update>
+
+  <delete id="deleteInboundById">delete from craft_inbound where inbound_id=#{inboundId}</delete>
+
+  <select id="selectSummary" resultType="java.util.HashMap">
+    select coalesce(sum(case when store_type='CRAFT' then total_amount else 0 end),0) as craftAmount,
+           coalesce(sum(case when store_type='NAIL' then total_amount else 0 end),0) as nailAmount,
+           coalesce(sum(total_amount),0) as totalAmount
+    from craft_inbound
+  </select>
+</mapper>

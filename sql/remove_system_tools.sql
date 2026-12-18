@@ -1,0 +1,2 @@
+DELETE FROM sys_role_menu WHERE menu_id IN (3, 4, 115, 116, 117, 1055, 1056, 1057, 1058, 1059, 1060);
+DELETE FROM sys_menu WHERE menu_id IN (3, 4, 115, 116, 117, 1055, 1056, 1057, 1058, 1059, 1060);

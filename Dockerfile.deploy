@@ -1,0 +1,7 @@
+FROM eclipse-temurin:17-jre
+
+WORKDIR /app
+COPY ruoyi-admin/target/ruoyi-admin.jar /app/ruoyi-admin.jar
+
+EXPOSE 8080
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-Djava.security.egd=file:/dev/./urandom", "-jar", "/app/ruoyi-admin.jar"]

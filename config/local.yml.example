@@ -1,0 +1,29 @@
+# 本机私有配置模板
+# 复制为同目录下的 local.yml 后填写；local.yml 已加入 .gitignore，不会提交到代码仓库。
+# 后端需要在 RuoYi-Vue 目录下启动（java -jar ruoyi-admin/target/ruoyi-admin.jar），才能读到 ./config/local.yml。
+# 修改后需要重启后端才生效。
+
+wechat:
+  miniapp:
+    # 微信公众平台 → 开发管理 → 开发设置 → 开发者ID → AppSecret（生成或重置后只显示一次，请妥善保存）
+    secret:
+
+  # 微信支付（API v3）。证书、私钥文件放在 config/cert/ 目录，该目录不会提交到代码仓库。
+  pay:
+    # 微信支付商户平台 → 账户中心 → 商户信息 → 商户号
+    mchid:
+    # 商户平台 → 账户中心 → API安全 → API证书 → 证书序列号
+    serial-no:
+    # 申请 API 证书时下载的 apiclient_key.pem，放到 config/cert/ 后填文件路径
+    private-key-path: ./config/cert/apiclient_key.pem
+    # 商户平台 → 账户中心 → API安全 → APIv3 密钥（32 位，自己设置）
+    api-v3-key:
+    # 商户平台 → 账户中心 → API安全 → 微信支付公钥：公钥 ID 与下载的 pub_key.pem
+    public-key-id:
+    public-key-path: ./config/cert/pub_key.pem
+    # 支付、退款结果回调地址的域名，必须是公网 HTTPS，例如 https://api.example.com
+    notify-domain:
+
+ruoyi:
+  # 上传文件目录（小程序头像等），填写本机绝对路径
+  profile: /Users/huoruiheng/Desktop/beans/RuoYi-Vue/uploadPath

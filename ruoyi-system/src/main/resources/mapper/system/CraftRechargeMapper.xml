@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftRechargeMapper">
+  <resultMap id="PackageResult" type="com.ruoyi.system.domain.CraftRechargePackage">
+    <id property="packageId" column="package_id"/><result property="amount" column="amount"/><result property="giftAmount" column="gift_amount"/>
+    <result property="giftPoints" column="gift_points"/><result property="badge" column="badge"/><result property="sortOrder" column="sort_order"/>
+    <result property="status" column="status"/><result property="startTime" column="start_time"/><result property="endTime" column="end_time"/>
+    <result property="createBy" column="create_by"/><result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/><result property="updateTime" column="update_time"/>
+  </resultMap>
+  <resultMap id="OrderResult" type="com.ruoyi.system.domain.CraftRechargeOrder">
+    <id property="orderId" column="order_id"/><result property="orderNo" column="order_no"/><result property="memberId" column="member_id"/>
+    <result property="memberNo" column="member_no"/><result property="memberNickname" column="member_nickname"/><result property="packageId" column="package_id"/>
+    <result property="amount" column="amount"/><result property="giftAmount" column="gift_amount"/><result property="giftPoints" column="gift_points"/>
+    <result property="status" column="status"/><result property="transactionId" column="transaction_id"/><result property="payTime" column="pay_time"/>
+    <result property="refundedAmount" column="refunded_amount"/><result property="clawedPoints" column="clawed_points"/>
+    <result property="createTime" column="create_time"/>
+  </resultMap>
+
+  <sql id="packageColumns">package_id,amount,gift_amount,gift_points,badge,sort_order,status,start_time,end_time,create_by,create_time,update_by,update_time</sql>
+  <select id="selectPackageList" parameterType="com.ruoyi.system.domain.CraftRechargePackage" resultMap="PackageResult">
+    select <include refid="packageColumns"/> from craft_recharge_package
+    <where>and del_flag='0'<if test="status != null and status != ''">and status=#{status}</if></where>
+    order by sort_order,amount
+  </select>
+  <select id="selectPackageById" resultMap="PackageResult">select <include refid="packageColumns"/> from craft_recharge_package where package_id=#{packageId} and del_flag='0'</select>
+  <select id="selectActivePackages" resultMap="PackageResult">
+    select <include refid="packageColumns"/> from craft_recharge_package
+    where del_flag='0' and status='0' and (start_time is null or start_time&lt;=#{now}) and (end_time is null or end_time&gt;#{now})
+    order by sort_order,amount
+  </select>
+  <insert id="insertPackage" parameterType="com.ruoyi.system.domain.CraftRechargePackage" useGeneratedKeys="true" keyProperty="packageId">
+    insert into craft_recharge_package(amount,gift_amount,gift_points,badge,sort_order,status,start_time,end_time,create_by,create_time)
+    values(#{amount},#{giftAmount},#{giftPoints},coalesce(#{badge},''),coalesce(#{sortOrder},0),#{status},#{startTime},#{endTime},#{createBy},#{createTime})
+  </insert>
+  <update id="updatePackage" parameterType="com.ruoyi.system.domain.CraftRechargePackage">
+    update craft_recharge_package set amount=#{amount},gift_amount=#{giftAmount},gift_points=#{giftPoints},badge=coalesce(#{badge},''),sort_order=coalesce(#{sortOrder},0),
+      status=#{status},start_time=#{startTime},end_time=#{endTime},update_by=#{updateBy},update_time=#{updateTime}
+    where package_id=#{packageId} and del_flag='0'
+  </update>
+  <update id="deletePackageByIds">
+    update craft_recharge_package set del_flag='1' where package_id in <foreach collection="array" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </update>
+
+  <select id="selectOrderList" parameterType="com.ruoyi.system.domain.CraftRechargeOrder" resultMap="OrderResult">
+    select o.*,m.member_no,m.nickname as member_nickname from craft_recharge_order o join craft_member m on m.member_id=o.member_id
+    <where>
+      <if test="memberId != null">and o.member_id=#{memberId}</if>
+      <if test="orderNo != null and orderNo != ''">and o.order_no=#{orderNo}</if>
+      <if test="memberNo != null and memberNo != ''">and m.member_no=#{memberNo}</if>
+      <if test="status != null and status != ''">and o.status=#{status}</if>
+      <if test="params.beginTime != null and params.beginTime != ''">and o.create_time&gt;=#{params.beginTime}</if>
+      <if test="params.endTime != null and params.endTime != ''">and o.create_time&lt;date_add(#{params.endTime},interval 1 day)</if>
+    </where>
+    order by o.order_id desc
+  </select>
+  <select id="selectRefundableOrdersForUpdate" resultMap="OrderResult">
+    select * from craft_recharge_order where member_id=#{memberId} and status='PAID' and refunded_amount&lt;amount order by pay_time desc, order_id desc for update
+  </select>
+  <insert id="insertOrder" parameterType="com.ruoyi.system.domain.CraftRechargeOrder" useGeneratedKeys="true" keyProperty="orderId">
+    insert into craft_recharge_order(order_no,member_id,package_id,amount,gift_amount,gift_points,status,create_time,update_time)
+    values(#{orderNo},#{memberId},#{packageId},#{amount},#{giftAmount},#{giftPoints},'PENDING',#{createTime},#{createTime})
+  </insert>
+  <select id="selectOrderByNo" resultMap="OrderResult">select * from craft_recharge_order where order_no=#{orderNo}</select>
+  <select id="selectOrderByNoForUpdate" resultMap="OrderResult">select * from craft_recharge_order where order_no=#{orderNo} for update</select>
+  <update id="markPaid">update craft_recharge_order set status='PAID',transaction_id=#{transactionId},pay_time=#{payTime},update_time=#{payTime} where order_id=#{orderId} and status='PENDING'</update>
+  <update id="closeOrder">update craft_recharge_order set status='CLOSED',update_time=#{now} where order_id=#{orderId} and status='PENDING'</update>
+  <select id="selectExpiredPending" resultMap="OrderResult">select * from craft_recharge_order where status='PENDING' and create_time &lt; #{before} order by order_id limit 200</select>
+  <update id="addRefund">update craft_recharge_order set refunded_amount=refunded_amount+#{amount},clawed_points=clawed_points+#{points},update_time=now() where order_id=#{orderId}</update>
+</mapper>

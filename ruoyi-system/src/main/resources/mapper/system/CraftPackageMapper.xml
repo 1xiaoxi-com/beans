@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftPackageMapper">
+  <resultMap id="PackageResult" type="com.ruoyi.system.domain.CraftPackage">
+    <id property="packageId" column="package_id"/>
+    <result property="packageName" column="package_name"/><result property="bizType" column="biz_type"/><result property="matchType" column="match_type"/>
+    <result property="durationMinutes" column="duration_minutes"/><result property="storedPrice" column="stored_price"/><result property="platformPrice" column="platform_price"/>
+    <result property="points" column="points"/><result property="cover" column="cover"/><result property="description" column="description"/>
+    <result property="status" column="status"/><result property="sortOrder" column="sort_order"/>
+    <result property="createBy" column="create_by"/><result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/><result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <sql id="columns">package_id,package_name,biz_type,match_type,duration_minutes,stored_price,platform_price,points,cover,description,status,sort_order,create_by,create_time,update_by,update_time</sql>
+
+  <select id="selectPackageList" parameterType="com.ruoyi.system.domain.CraftPackage" resultMap="PackageResult">
+    select <include refid="columns"/> from craft_package
+    <where>and del_flag='0'
+      <if test="packageName != null and packageName != ''">and package_name like concat('%',#{packageName},'%')</if>
+      <if test="bizType != null and bizType != ''">and biz_type=#{bizType}</if>
+      <if test="matchType != null and matchType != ''">and match_type=#{matchType}</if>
+      <if test="status != null and status != ''">and status=#{status}</if>
+    </where>
+    order by biz_type,sort_order,duration_minutes,package_id
+  </select>
+  <select id="selectPackageById" resultMap="PackageResult">select <include refid="columns"/> from craft_package where package_id=#{packageId} and del_flag='0'</select>
+  <select id="selectPackageByIds" resultMap="PackageResult">
+    select <include refid="columns"/> from craft_package where del_flag='0' and package_id in <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </select>
+  <select id="selectDurationPackages" resultMap="PackageResult">
+    select <include refid="columns"/> from craft_package where del_flag='0' and status='0' and match_type='DURATION' and biz_type=#{bizType} order by duration_minutes
+  </select>
+  <select id="selectActivePackages" resultMap="PackageResult">
+    select <include refid="columns"/> from craft_package where del_flag='0' and status='0' order by biz_type,sort_order,duration_minutes,package_id
+  </select>
+  <!-- 同业务类型已上架的按时长套餐，时长不能重复 -->
+  <select id="countDuplicateDuration" resultType="int">
+    select count(1) from craft_package where del_flag='0' and status='0' and match_type='DURATION' and biz_type=#{bizType} and duration_minutes=#{durationMinutes}
+    <if test="packageId != null">and package_id&lt;&gt;#{packageId}</if>
+  </select>
+  <insert id="insertPackage" parameterType="com.ruoyi.system.domain.CraftPackage" useGeneratedKeys="true" keyProperty="packageId">
+    insert into craft_package(package_name,biz_type,match_type,duration_minutes,stored_price,platform_price,points,cover,description,status,sort_order,create_by,create_time)
+    values(#{packageName},#{bizType},#{matchType},#{durationMinutes},#{storedPrice},#{platformPrice},#{points},coalesce(#{cover},''),coalesce(#{description},''),#{status},coalesce(#{sortOrder},0),#{createBy},#{createTime})
+  </insert>
+  <update id="updatePackage" parameterType="com.ruoyi.system.domain.CraftPackage">
+    update craft_package set package_name=#{packageName},biz_type=#{bizType},match_type=#{matchType},duration_minutes=#{durationMinutes},stored_price=#{storedPrice},
+      platform_price=#{platformPrice},points=#{points},cover=coalesce(#{cover},''),description=coalesce(#{description},''),status=#{status},sort_order=coalesce(#{sortOrder},0),
+      update_by=#{updateBy},update_time=#{updateTime}
+    where package_id=#{packageId} and del_flag='0'
+  </update>
+  <update id="deletePackageByIds">
+    update craft_package set del_flag='1',update_time=sysdate() where package_id in <foreach collection="array" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </update>
+</mapper>

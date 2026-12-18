@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftBountyMapper">
+  <resultMap id="BountyResult" type="com.ruoyi.system.domain.CraftBounty">
+    <id property="bountyId" column="bounty_id"/><result property="bountyNo" column="bounty_no"/>
+    <result property="publisherId" column="publisher_id"/><result property="publisherNo" column="publisher_no"/><result property="publisherNickname" column="publisher_nickname"/>
+    <result property="publisherAvatar" column="publisher_avatar"/><result property="publisherTitle" column="publisher_title"/><result property="publisherTitleColor" column="publisher_title_color"/>
+    <result property="title" column="title"/><result property="requirement" column="requirement"/><result property="images" column="images"/>
+    <result property="difficulty" column="difficulty"/><result property="beadSize" column="bead_size"/><result property="finishedSize" column="finished_size"/>
+    <result property="productForm" column="product_form"/><result property="reward" column="reward"/><result property="serviceRate" column="service_rate"/>
+    <result property="deadline" column="deadline"/><result property="materialMode" column="material_mode"/><result property="takeMode" column="take_mode"/>
+    <result property="takerId" column="taker_id"/><result property="takerNo" column="taker_no"/><result property="takerNickname" column="taker_nickname"/><result property="takerAvatar" column="taker_avatar"/>
+    <result property="takenTime" column="taken_time"/><result property="startedTime" column="started_time"/><result property="status" column="status"/>
+    <result property="securityResult" column="security_result"/><result property="reviewBy" column="review_by"/><result property="reviewTime" column="review_time"/>
+    <result property="rejectReason" column="reject_reason"/><result property="materialDeposited" column="material_deposited"/><result property="materialPicked" column="material_picked"/>
+    <result property="depositTime" column="deposit_time"/><result property="cancelRequestBy" column="cancel_request_by"/><result property="extendDeadline" column="extend_deadline"/>
+    <result property="takerPoints" column="taker_points"/><result property="feePoints" column="fee_points"/><result property="refundPoints" column="refund_points"/>
+    <result property="finishType" column="finish_type"/><result property="finishTime" column="finish_time"/><result property="closeReason" column="close_reason"/>
+    <result property="applyCount" column="apply_count"/><result property="createTime" column="create_time"/><result property="updateTime" column="update_time"/>
+  </resultMap>
+  <resultMap id="ApplyResult" type="com.ruoyi.system.domain.CraftBountyApply">
+    <id property="applyId" column="apply_id"/><result property="bountyId" column="bounty_id"/><result property="memberId" column="member_id"/>
+    <result property="memberNo" column="member_no"/><result property="memberNickname" column="member_nickname"/><result property="memberAvatar" column="member_avatar"/>
+    <result property="memberTitle" column="member_title"/><result property="memberTitleColor" column="member_title_color"/>
+    <result property="creditScore" column="credit_score"/><result property="doneCount" column="done_count"/>
+    <result property="note" column="note"/><result property="status" column="status"/><result property="createTime" column="create_time"/>
+  </resultMap>
+  <resultMap id="AppealResult" type="com.ruoyi.system.domain.CraftBountyAppeal">
+    <id property="appealId" column="appeal_id"/><result property="bountyId" column="bounty_id"/><result property="bountyNo" column="bounty_no"/>
+    <result property="bountyTitle" column="bounty_title"/><result property="reward" column="reward"/>
+    <result property="publisherId" column="publisher_id"/><result property="publisherNo" column="publisher_no"/><result property="publisherNickname" column="publisher_nickname"/>
+    <result property="takerId" column="taker_id"/><result property="takerNo" column="taker_no"/><result property="takerNickname" column="taker_nickname"/>
+    <result property="initiatorId" column="initiator_id"/><result property="initiatorRole" column="initiator_role"/><result property="appealType" column="appeal_type"/>
+    <result property="fromStatus" column="from_status"/><result property="status" column="status"/><result property="result" column="result"/>
+    <result property="faultParty" column="fault_party"/><result property="takerPoints" column="taker_points"/><result property="newDeadline" column="new_deadline"/>
+    <result property="rulingReason" column="ruling_reason"/><result property="rulingBy" column="ruling_by"/><result property="rulingTime" column="ruling_time"/>
+    <result property="createTime" column="create_time"/>
+    <collection property="evidences" ofType="com.ruoyi.system.domain.CraftBountyEvidence" select="selectEvidences" column="appeal_id"/>
+  </resultMap>
+
+  <!-- 会员当前展示的称号：佩戴的（未过期未收回）优先，否则最高等级称号 -->
+  <sql id="titleOf">
+    (select coalesce(
+      (select mt.${col} from craft_member_title mt where mt.id=${m}.worn_title_id and mt.revoked=0 and (mt.expire_time is null or mt.expire_time&gt;now())),
+      (select mt.${col} from craft_member_title mt where mt.member_id=${m}.member_id and mt.type='LEVEL' and mt.revoked=0 order by mt.grant_time desc, mt.id desc limit 1)))
+  </sql>
+
+  <sql id="select">
+    select b.*,p.member_no as publisher_no,p.nickname as publisher_nickname,p.avatar as publisher_avatar,
+      <include refid="titleOf"><property name="col" value="title_name"/><property name="m" value="p"/></include> as publisher_title,
+      <include refid="titleOf"><property name="col" value="color"/><property name="m" value="p"/></include> as publisher_title_color,
+      t.member_no as taker_no,t.nickname as taker_nickname,t.avatar as taker_avatar,
+      (select count(1) from craft_bounty_apply a where a.bounty_id=b.bounty_id and a.status in ('APPLIED','SELECTED')) as apply_count
+    from craft_bounty b join craft_member p on p.member_id=b.publisher_id left join craft_member t on t.member_id=b.taker_id
+  </sql>
+
+  <insert id="insertBounty" parameterType="com.ruoyi.system.domain.CraftBounty" useGeneratedKeys="true" keyProperty="bountyId">
+    insert into craft_bounty(bounty_no,publisher_id,title,requirement,images,difficulty,bead_size,finished_size,product_form,reward,service_rate,deadline,material_mode,take_mode,status,security_result,create_time,update_time)
+    values(#{bountyNo},#{publisherId},#{title},#{requirement},#{images},#{difficulty},#{beadSize},#{finishedSize},#{productForm},#{reward},#{serviceRate},#{deadline},#{materialMode},#{takeMode},#{status},#{securityResult},#{createTime},#{createTime})
+  </insert>
+  <select id="selectBountyById" resultMap="BountyResult"><include refid="select"/> where b.bounty_id=#{bountyId}</select>
+  <select id="selectBountyForUpdate" resultMap="BountyResult">select * from craft_bounty where bounty_id=#{bountyId} for update</select>
+  <select id="selectBountyList" parameterType="com.ruoyi.system.domain.CraftBounty" resultMap="BountyResult">
+    <include refid="select"/>
+    <where>
+      <if test="bountyNo != null and bountyNo != ''">and b.bounty_no=#{bountyNo}</if>
+      <if test="title != null and title != ''">and b.title like concat('%',#{title},'%')</if>
+      <if test="status != null and status != ''">and b.status=#{status}</if>
+      <if test="publisherNo != null and publisherNo != ''">and p.member_no=#{publisherNo}</if>
+      <if test="takerNo != null and takerNo != ''">and t.member_no=#{takerNo}</if>
+      <if test="params.statuses != null and params.statuses != ''">and find_in_set(b.status,#{params.statuses})</if>
+      <if test="params.memberNo != null and params.memberNo != ''">and (p.member_no=#{params.memberNo} or t.member_no=#{params.memberNo})</if>
+      <if test="params.beginTime != null and params.beginTime != ''">and b.create_time&gt;=#{params.beginTime}</if>
+      <if test="params.endTime != null and params.endTime != ''">and b.create_time&lt;date_add(#{params.endTime},interval 1 day)</if>
+    </where>
+    order by b.bounty_id desc
+  </select>
+  <select id="selectHall" resultMap="BountyResult">
+    <include refid="select"/>
+    where b.status='OPEN' and b.deadline&gt;#{now}
+    <if test="q.difficulty != null and q.difficulty != ''">and b.difficulty=#{q.difficulty}</if>
+    <if test="q.beadSize != null and q.beadSize != ''">and b.bead_size=#{q.beadSize}</if>
+    <if test="minReward != null">and b.reward&gt;=#{minReward}</if>
+    <if test="maxReward != null">and b.reward&lt;=#{maxReward}</if>
+    <choose>
+      <when test="sort == 'REWARD'">order by b.reward desc, b.bounty_id desc</when>
+      <when test="sort == 'DEADLINE'">order by b.deadline asc, b.bounty_id desc</when>
+      <otherwise>order by b.bounty_id desc</otherwise>
+    </choose>
+  </select>
+  <select id="selectMine" resultMap="BountyResult">
+    <include refid="select"/>
+    <where>
+      <if test="role == 'PUBLISHER'">and b.publisher_id=#{memberId}</if>
+      <if test="role == 'TAKER'">and (b.taker_id=#{memberId} or exists(select 1 from craft_bounty_apply a where a.bounty_id=b.bounty_id and a.member_id=#{memberId} and a.status='APPLIED'))</if>
+      <if test="status != null and status != ''">and find_in_set(b.status,#{status})</if>
+    </where>
+    order by b.update_time desc, b.bounty_id desc
+  </select>
+  <select id="countPublishing" resultType="int">select count(1) from craft_bounty where publisher_id=#{memberId} and status in ('REVIEWING','OPEN','MAKING','ACCEPTING','APPEALING')</select>
+  <select id="countTaking" resultType="int">select count(1) from craft_bounty where taker_id=#{memberId} and status in ('MAKING','ACCEPTING','APPEALING')</select>
+  <update id="updateStatus">update craft_bounty set status=#{to},update_time=now() where bounty_id=#{bountyId} and status=#{from}</update>
+  <update id="updateBounty" parameterType="com.ruoyi.system.domain.CraftBounty">
+    update craft_bounty set status=#{status},deadline=#{deadline},taker_id=#{takerId},taken_time=#{takenTime},started_time=#{startedTime},
+      review_by=#{reviewBy},review_time=#{reviewTime},reject_reason=#{rejectReason},material_deposited=#{materialDeposited},material_picked=#{materialPicked},
+      deposit_time=#{depositTime},cancel_request_by=#{cancelRequestBy},extend_deadline=#{extendDeadline},taker_points=#{takerPoints},fee_points=#{feePoints},
+      refund_points=#{refundPoints},finish_type=#{finishType},finish_time=#{finishTime},close_reason=#{closeReason},update_time=#{updateTime}
+    where bounty_id=#{bountyId}
+  </update>
+  <select id="selectExpiredIds" resultType="long">select bounty_id from craft_bounty where status in ('REVIEWING','OPEN') and deadline&lt;=#{now}</select>
+  <select id="selectAutoConfirmIds" resultType="long">select bounty_id from craft_bounty where status='ACCEPTING' and deposit_time&lt;=#{before}</select>
+  <!-- 制作超期提醒（PRD 7.7.4）：overdue_remind_deadline 记录已经提醒过的截止时间，延期后截止时间变了会重新提醒 -->
+  <select id="selectOverdueRemindIds" resultType="long">select bounty_id from craft_bounty where status='MAKING' and deadline&lt;=#{now} and (overdue_remind_deadline is null or overdue_remind_deadline&lt;&gt;deadline) order by bounty_id limit 500</select>
+  <update id="markOverdueReminded">update craft_bounty set overdue_remind_deadline=deadline where bounty_id=#{bountyId} and status='MAKING' and (overdue_remind_deadline is null or overdue_remind_deadline&lt;&gt;deadline)</update>
+
+  <insert id="insertApply" parameterType="com.ruoyi.system.domain.CraftBountyApply" useGeneratedKeys="true" keyProperty="applyId">
+    insert into craft_bounty_apply(bounty_id,member_id,note,status,create_time,update_time) values(#{bountyId},#{memberId},#{note},#{status},#{createTime},#{createTime})
+  </insert>
+  <select id="selectApply" resultMap="ApplyResult">select * from craft_bounty_apply where bounty_id=#{bountyId} and member_id=#{memberId}</select>
+  <select id="selectApplies" resultMap="ApplyResult">
+    select a.*,m.member_no,m.nickname as member_nickname,m.avatar as member_avatar,m.credit_score,
+      <include refid="titleOf"><property name="col" value="title_name"/><property name="m" value="m"/></include> as member_title,
+      <include refid="titleOf"><property name="col" value="color"/><property name="m" value="m"/></include> as member_title_color,
+      (select count(1) from craft_bounty d where d.taker_id=a.member_id and d.status='DONE') as done_count
+    from craft_bounty_apply a join craft_member m on m.member_id=a.member_id where a.bounty_id=#{bountyId} order by a.apply_id
+  </select>
+  <update id="updateApplyStatus">update craft_bounty_apply set status=#{to},update_time=now() where apply_id=#{applyId} and status=#{from}</update>
+  <update id="updateOtherApplies">update craft_bounty_apply set status=#{to},update_time=now() where bounty_id=#{bountyId} and member_id&lt;&gt;#{exceptMemberId} and status='APPLIED'</update>
+  <!-- 接单人开始前放弃：其他未选中的申请恢复为已申请，发布人可重新选择 -->
+  <update id="resetApplies">update craft_bounty_apply set status='APPLIED',update_time=now() where bounty_id=#{bountyId} and status='UNSELECTED'</update>
+
+  <insert id="insertProgress" parameterType="com.ruoyi.system.domain.CraftBountyProgress" useGeneratedKeys="true" keyProperty="progressId">
+    insert into craft_bounty_progress(bounty_id,member_id,images,percent,note,create_time) values(#{bountyId},#{memberId},#{images},#{percent},#{note},#{createTime})
+  </insert>
+  <select id="selectProgress" resultType="com.ruoyi.system.domain.CraftBountyProgress">
+    select progress_id as progressId,bounty_id as bountyId,member_id as memberId,images,percent,note,create_time as createTime from craft_bounty_progress where bounty_id=#{bountyId} order by progress_id
+  </select>
+
+  <insert id="insertDeposit" parameterType="com.ruoyi.system.domain.CraftBountyDeposit" useGeneratedKeys="true" keyProperty="depositId">
+    insert into craft_bounty_deposit(bounty_id,kind,member_id,images,remark,operator,create_time) values(#{bountyId},#{kind},#{memberId},#{images},#{remark},#{operator},#{createTime})
+  </insert>
+  <select id="selectDeposits" resultType="com.ruoyi.system.domain.CraftBountyDeposit">
+    select d.deposit_id as depositId,d.bounty_id as bountyId,d.kind,d.member_id as memberId,m.member_no as memberNo,m.nickname as memberNickname,
+      d.images,d.remark,d.operator,d.create_time as createTime
+    from craft_bounty_deposit d join craft_member m on m.member_id=d.member_id where d.bounty_id=#{bountyId} order by d.deposit_id
+  </select>
+
+  <sql id="appealSelect">
+    select ap.*,b.bounty_no,b.title as bounty_title,b.reward,b.publisher_id,p.member_no as publisher_no,p.nickname as publisher_nickname,
+      b.taker_id,t.member_no as taker_no,t.nickname as taker_nickname
+    from craft_bounty_appeal ap join craft_bounty b on b.bounty_id=ap.bounty_id join craft_member p on p.member_id=b.publisher_id left join craft_member t on t.member_id=b.taker_id
+  </sql>
+  <insert id="insertAppeal" parameterType="com.ruoyi.system.domain.CraftBountyAppeal" useGeneratedKeys="true" keyProperty="appealId">
+    insert into craft_bounty_appeal(bounty_id,initiator_id,initiator_role,appeal_type,from_status,status,create_time) values(#{bountyId},#{initiatorId},#{initiatorRole},#{appealType},#{fromStatus},'OPEN',#{createTime})
+  </insert>
+  <select id="selectOpenAppeal" resultMap="AppealResult"><include refid="appealSelect"/> where ap.bounty_id=#{bountyId} and ap.status='OPEN' limit 1</select>
+  <select id="selectAppealForUpdate" resultMap="AppealResult"><include refid="appealSelect"/> where ap.appeal_id=#{appealId} for update</select>
+  <select id="selectAppealList" parameterType="com.ruoyi.system.domain.CraftBountyAppeal" resultMap="AppealResult">
+    <include refid="appealSelect"/>
+    <where>
+      <if test="status != null and status != ''">and ap.status=#{status}</if>
+      <if test="bountyNo != null and bountyNo != ''">and b.bounty_no=#{bountyNo}</if>
+      <if test="appealType != null and appealType != ''">and ap.appeal_type=#{appealType}</if>
+    </where>
+    order by ap.status='OPEN' desc, ap.appeal_id desc
+  </select>
+  <select id="selectAppealsByBounty" resultMap="AppealResult"><include refid="appealSelect"/> where ap.bounty_id=#{bountyId} order by ap.appeal_id</select>
+  <update id="updateAppealRuling" parameterType="com.ruoyi.system.domain.CraftBountyAppeal">
+    update craft_bounty_appeal set status='RULED',result=#{result},fault_party=#{faultParty},taker_points=#{takerPoints},new_deadline=#{newDeadline},
+      ruling_reason=#{rulingReason},ruling_by=#{rulingBy},ruling_time=#{rulingTime}
+    where appeal_id=#{appealId} and status='OPEN'
+  </update>
+  <insert id="insertEvidence" parameterType="com.ruoyi.system.domain.CraftBountyEvidence" useGeneratedKeys="true" keyProperty="evidenceId">
+    insert into craft_bounty_evidence(appeal_id,member_id,role,content,images,create_time) values(#{appealId},#{memberId},#{role},#{content},#{images},#{createTime})
+  </insert>
+  <select id="selectEvidences" resultType="com.ruoyi.system.domain.CraftBountyEvidence">
+    select evidence_id as evidenceId,appeal_id as appealId,member_id as memberId,role,content,images,create_time as createTime from craft_bounty_evidence where appeal_id=#{appealId} order by evidence_id
+  </select>
+
+  <insert id="insertReview" parameterType="com.ruoyi.system.domain.CraftBountyReview">
+    insert into craft_bounty_review(bounty_id,reviewer_id,reviewee_id,reviewer_role,stars,tags,create_time) values(#{bountyId},#{reviewerId},#{revieweeId},#{reviewerRole},#{stars},#{tags},#{createTime})
+  </insert>
+  <select id="selectReviews" resultType="com.ruoyi.system.domain.CraftBountyReview">
+    select review_id as reviewId,bounty_id as bountyId,reviewer_id as reviewerId,reviewee_id as revieweeId,reviewer_role as reviewerRole,stars,tags,create_time as createTime
+    from craft_bounty_review where bounty_id=#{bountyId} order by review_id
+  </select>
+</mapper>

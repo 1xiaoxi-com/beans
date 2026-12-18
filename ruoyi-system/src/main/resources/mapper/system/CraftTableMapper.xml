@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftTableMapper">
+  <resultMap id="FloorResult" type="com.ruoyi.system.domain.CraftTableFloor">
+    <id property="floorId" column="floor_id"/>
+    <result property="floorName" column="floor_name"/>
+    <result property="floorNo" column="floor_no"/>
+    <collection property="areas" ofType="com.ruoyi.system.domain.CraftTableArea" select="selectAreasByFloorId" column="floor_id"/>
+  </resultMap>
+  <resultMap id="AreaResult" type="com.ruoyi.system.domain.CraftTableArea">
+    <id property="areaId" column="area_id"/>
+    <result property="floorId" column="floor_id"/>
+    <result property="areaName" column="area_name"/>
+    <result property="bizType" column="biz_type"/>
+    <result property="sortOrder" column="sort_order"/>
+    <collection property="seats" ofType="com.ruoyi.system.domain.CraftTableSeat" select="selectSeatsByAreaId" column="area_id"/>
+  </resultMap>
+  <resultMap id="SeatResult" type="com.ruoyi.system.domain.CraftTableSeat">
+    <id property="seatId" column="seat_id"/>
+    <result property="floorId" column="floor_id"/><result property="floorName" column="floor_name"/>
+    <result property="areaId" column="area_id"/><result property="areaName" column="area_name"/><result property="bizType" column="biz_type"/>
+    <result property="seatName" column="seat_name"/><result property="x" column="x"/><result property="y" column="y"/>
+    <result property="rotation" column="rotation"/><result property="width" column="width"/><result property="height" column="height"/>
+    <result property="capacity" column="capacity"/><result property="enabled" column="enabled"/><result property="status" column="status"/>
+    <result property="plannedEndAt" column="planned_end_time"/>
+    <result property="createBy" column="create_by"/><result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/><result property="updateTime" column="update_time"/>
+  </resultMap>
+  <resultMap id="BookingResult" type="com.ruoyi.system.domain.CraftTableBooking">
+    <id property="bookingId" column="booking_id"/><result property="seatId" column="seat_id"/><result property="seatName" column="seat_name"/>
+    <result property="memberId" column="member_id"/><result property="memberNo" column="member_no"/><result property="memberNickname" column="member_nickname"/>
+    <result property="bizType" column="biz_type"/><result property="groupNo" column="group_no"/>
+    <result property="floorName" column="floor_name"/><result property="areaName" column="area_name"/>
+    <result property="source" column="source"/><result property="customerName" column="customer_name"/><result property="phone" column="phone"/>
+    <result property="startTime" column="start_time"/><result property="endTime" column="end_time"/><result property="status" column="status"/>
+    <result property="createBy" column="create_by"/><result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/><result property="updateTime" column="update_time"/>
+  </resultMap>
+  <resultMap id="SessionResult" type="com.ruoyi.system.domain.CraftTableSession">
+    <id property="sessionId" column="session_id"/><result property="seatId" column="seat_id"/><result property="bookingId" column="booking_id"/>
+    <result property="memberId" column="member_id"/><result property="memberNo" column="member_no"/><result property="memberNickname" column="member_nickname"/>
+    <result property="settleId" column="settle_id"/><result property="settleNo" column="settle_no"/><result property="packageName" column="package_name"/>
+    <result property="payChannel" column="pay_channel"/><result property="points" column="points"/><result property="deductAmount" column="deduct_amount"/>
+    <result property="seatName" column="seat_name"/><result property="floorName" column="floor_name"/><result property="areaName" column="area_name"/>
+    <result property="customerName" column="customer_name"/><result property="phone" column="phone"/><result property="openTime" column="open_time"/>
+    <result property="durationMinutes" column="duration_minutes"/><result property="plannedEndTime" column="planned_end_time"/>
+    <result property="closeTime" column="close_time"/><result property="status" column="status"/>
+    <result property="createBy" column="create_by"/><result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/><result property="updateTime" column="update_time"/>
+  </resultMap>
+
+   <!-- 台位实时状态：未启用的台位区分「未使用」(从未启用) 与「已停用」(曾启用后被停用)，RESERVED 按当前有效预约推导。 -->
+   <sql id="seatStatus">case when s.enabled=0 then (case when s.status='UNUSED' then 'UNUSED' else 'DISABLED' end) when s.status='OCCUPIED' then 'OCCUPIED' when exists(select 1 from craft_table_booking rb where rb.seat_id=s.seat_id and rb.status='RESERVED' and rb.start_time&lt;=sysdate() and rb.end_time&gt;sysdate()) then 'RESERVED' else 'FREE' end</sql>
+   <sql id="seatColumns">s.seat_id,s.floor_id,f.floor_name,s.area_id,a.area_name,a.biz_type,s.seat_name,s.x,s.y,s.rotation,s.width,s.height,s.capacity,s.enabled,<include refid="seatStatus"/> as status,(select ts.planned_end_time from craft_table_session ts where ts.seat_id=s.seat_id and ts.status='OPEN' and ts.active_flag=1) as planned_end_time,s.create_by,s.create_time,s.update_by,s.update_time</sql>
+
+  <select id="selectLayout" resultMap="FloorResult">select floor_id,floor_name,floor_no from craft_table_floor order by floor_no</select>
+  <select id="selectAreasByFloorId" resultMap="AreaResult">select area_id,floor_id,area_name,biz_type,sort_order from craft_table_area where floor_id=#{floorId} and del_flag='0' order by sort_order,area_id</select>
+  <select id="selectSeatsByAreaId" resultMap="SeatResult">select <include refid="seatColumns"/> from craft_table_seat s join craft_table_floor f on f.floor_id=s.floor_id join craft_table_area a on a.area_id=s.area_id where s.area_id=#{areaId} and s.del_flag='0' and a.del_flag='0' order by s.seat_id</select>
+  <select id="selectSeatList" parameterType="com.ruoyi.system.domain.CraftTableSeat" resultMap="SeatResult">
+    select <include refid="seatColumns"/> from craft_table_seat s join craft_table_floor f on f.floor_id=s.floor_id join craft_table_area a on a.area_id=s.area_id
+    <where>and s.del_flag='0' and a.del_flag='0' <if test="floorId != null">and s.floor_id=#{floorId}</if> <if test="areaId != null">and s.area_id=#{areaId}</if> <if test="status != null and status != ''">and (<include refid="seatStatus"/>) = #{status}</if> <if test="enabled != null">and s.enabled=#{enabled}</if></where>
+    order by s.floor_id,a.sort_order,s.seat_id
+  </select>
+  <!-- 使用中的台位只挡住会撞上的时段：限时开台且还没到点的，占用到计划结束时间；不计时或已经超时的，占用到当天结束。以后几天的时段不受影响。 -->
+  <select id="selectAvailability" resultMap="SeatResult">
+    select <include refid="seatColumns"/> from craft_table_seat s join craft_table_floor f on f.floor_id=s.floor_id join craft_table_area a on a.area_id=s.area_id
+    where s.enabled=1 and s.del_flag='0' and a.del_flag='0' <if test="capacity != null">and s.capacity&gt;=#{capacity}</if>
+      and (s.status&lt;&gt;'OCCUPIED' or #{startTime}&gt;=(select case when os.planned_end_time is not null and os.planned_end_time&gt;sysdate() then os.planned_end_time else date_add(curdate(), interval 1 day) end from craft_table_session os where os.seat_id=s.seat_id and os.status='OPEN' and os.active_flag=1))
+      and not exists(select 1 from craft_table_booking b where b.seat_id=s.seat_id and b.status in ('RESERVED','CHECKED_IN') and b.start_time&lt;#{endTime} and b.end_time&gt;#{startTime})
+    order by s.floor_id,a.sort_order,s.seat_id
+  </select>
+  <select id="selectSeatForUpdate" resultMap="SeatResult">select <include refid="seatColumns"/> from craft_table_seat s join craft_table_floor f on f.floor_id=s.floor_id join craft_table_area a on a.area_id=s.area_id where s.seat_id=#{seatId} and s.del_flag='0' and a.del_flag='0' for update</select>
+  <select id="selectSeatById" resultMap="SeatResult">select <include refid="seatColumns"/> from craft_table_seat s join craft_table_floor f on f.floor_id=s.floor_id join craft_table_area a on a.area_id=s.area_id where s.seat_id=#{seatId} and s.del_flag='0' and a.del_flag='0'</select>
+  <select id="selectDuplicateSeatName" resultType="java.lang.String">select seat_name from craft_table_seat where del_flag='0' group by seat_name having count(1)&gt;1 limit 1</select>
+  <select id="countReservedBookings" resultType="int">select count(1) from craft_table_booking where seat_id=#{seatId} and status='RESERVED'</select>
+  <select id="countLiveSeatsByArea" resultType="int">select count(1) from craft_table_seat where area_id=#{areaId} and del_flag='0'</select>
+  <insert id="insertArea" parameterType="com.ruoyi.system.domain.CraftTableArea" useGeneratedKeys="true" keyProperty="areaId">insert into craft_table_area(floor_id,area_name,biz_type,sort_order) values(#{floorId},#{areaName},coalesce(#{bizType},'BEAD'),coalesce(#{sortOrder},0))</insert>
+  <update id="updateArea">update craft_table_area set area_name=#{areaName},biz_type=coalesce(#{bizType},biz_type),sort_order=coalesce(#{sortOrder},0) where area_id=#{areaId} and floor_id=#{floorId} and del_flag='0'</update>
+  <update id="softDeleteArea">update craft_table_area set del_flag='1' where area_id=#{areaId} and del_flag='0'</update>
+  <insert id="insertSeat" parameterType="com.ruoyi.system.domain.CraftTableSeat" useGeneratedKeys="true" keyProperty="seatId">insert into craft_table_seat(floor_id,area_id,seat_name,x,y,rotation,width,height,capacity,enabled,status,create_by,create_time) values(#{floorId},#{areaId},#{seatName},#{x},#{y},#{rotation},#{width},#{height},#{capacity},#{enabled},if(#{enabled},'FREE','UNUSED'),#{createBy},sysdate())</insert>
+  <update id="updateSeat">update craft_table_seat set floor_id=#{floorId},area_id=#{areaId},seat_name=#{seatName},x=#{x},y=#{y},rotation=#{rotation},width=#{width},height=#{height},capacity=#{capacity},enabled=#{enabled},status=case when status='OCCUPIED' then 'OCCUPIED' when #{enabled}=1 then 'FREE' when status='UNUSED' then 'UNUSED' else 'DISABLED' end,update_by=#{updateBy},update_time=sysdate() where seat_id=#{seatId} and del_flag='0'</update>
+  <update id="softDeleteSeat">update craft_table_seat set del_flag='1',update_by=#{updateBy},update_time=sysdate() where seat_id=#{seatId} and del_flag='0'</update>
+  <!-- 加锁读：在台位行锁之后调用，绕开可重复读下的旧快照，并发预约同一台位不会超订 -->
+  <select id="countBookingConflict" resultType="int">select count(1) from craft_table_booking where seat_id=#{seatId} and status in ('RESERVED','CHECKED_IN') and start_time&lt;#{endTime} and end_time&gt;#{startTime} <if test="excludeBookingId != null">and booking_id&lt;&gt;#{excludeBookingId}</if> for share</select>
+  <insert id="insertBooking" parameterType="com.ruoyi.system.domain.CraftTableBooking" useGeneratedKeys="true" keyProperty="bookingId">insert into craft_table_booking(seat_id,member_id,biz_type,group_no,source,customer_name,phone,start_time,end_time,status,create_by,create_time) values(#{seatId},#{memberId},coalesce(#{bizType},'BEAD'),#{groupNo},#{source},#{customerName},#{phone},#{startTime},#{endTime},#{status},#{createBy},sysdate())</insert>
+  <select id="selectBookingById" resultMap="BookingResult">select b.*,s.seat_name,f.floor_name,a.area_name,m.member_no,m.nickname as member_nickname from craft_table_booking b left join craft_table_seat s on s.seat_id=b.seat_id left join craft_table_area a on a.area_id=s.area_id left join craft_table_floor f on f.floor_id=s.floor_id left join craft_member m on m.member_id=b.member_id where b.booking_id=#{bookingId}</select>
+  <select id="selectBookingForUpdate" resultMap="BookingResult">select b.*,s.seat_name,f.floor_name,a.area_name,m.member_no,m.nickname as member_nickname from craft_table_booking b left join craft_table_seat s on s.seat_id=b.seat_id left join craft_table_area a on a.area_id=s.area_id left join craft_table_floor f on f.floor_id=s.floor_id left join craft_member m on m.member_id=b.member_id where b.booking_id=#{bookingId} for update</select>
+  <select id="selectBookingList" parameterType="com.ruoyi.system.domain.CraftTableBooking" resultMap="BookingResult">
+    select b.*,s.seat_name,f.floor_name,a.area_name,m.member_no,m.nickname as member_nickname from craft_table_booking b left join craft_table_seat s on s.seat_id=b.seat_id left join craft_table_area a on a.area_id=s.area_id left join craft_table_floor f on f.floor_id=s.floor_id left join craft_member m on m.member_id=b.member_id
+    <where><if test="seatId != null">and b.seat_id=#{seatId}</if> <if test="memberId != null">and b.member_id=#{memberId}</if> <if test="bizType != null and bizType != ''">and b.biz_type=#{bizType}</if> <if test="groupNo != null and groupNo != ''">and b.group_no=#{groupNo}</if> <if test="status != null and status != ''">and b.status=#{status}</if> <if test="phone != null and phone != ''">and b.phone like concat('%',#{phone},'%')</if> <if test="customerName != null and customerName != ''">and b.customer_name like concat('%',#{customerName},'%')</if> <if test="params.beginTime != null and params.beginTime != ''">and b.start_time&gt;=#{params.beginTime}</if> <if test="params.endTime != null and params.endTime != ''">and b.start_time&lt;=#{params.endTime}</if></where>
+    order by b.start_time desc
+  </select>
+  <update id="updateBookingStatus">update craft_table_booking set status=#{status},update_by=#{updateBy},update_time=sysdate() where booking_id=#{bookingId} and status=#{fromStatus}</update>
+  <select id="lockMember" resultType="long">select member_id from craft_member where member_id=#{memberId} for update</select>
+  <!-- 小程序预约：会员待到店的预约数（同一组算一次） -->
+  <!-- 加锁读：在会员行锁之后调用，看到其他并发事务刚插入的预约，同一会员并发提交不会突破上限 -->
+  <select id="countMemberActiveBookings" resultType="int">
+    select count(distinct coalesce(group_no, concat('B', booking_id))) from craft_table_booking
+    where member_id=#{memberId} and status in ('RESERVED','INTENT','CONFIRMED') and end_time&gt;#{now} for share
+  </select>
+  <select id="selectBookingsByGroupForUpdate" resultMap="BookingResult">select * from craft_table_booking where group_no=#{groupNo} for update</select>
+  <!-- 过了预约时段仍未到店的拼豆预约、未电话确认的美甲意向，由定时任务标记为已过期 -->
+  <select id="selectExpiredBookingIds" resultType="long">select booking_id from craft_table_booking where status in ('RESERVED','INTENT') and end_time&lt;=#{now} order by booking_id limit 500</select>
+  <update id="updateBookingTime">update craft_table_booking set start_time=#{startTime},end_time=#{endTime},update_by=#{updateBy},update_time=sysdate() where booking_id=#{bookingId} and status='RESERVED'</update>
+  <update id="occupySeat">update craft_table_seat set status='OCCUPIED',update_time=sysdate() where seat_id=#{seatId} and enabled=1 and del_flag='0' and status in ('FREE','RESERVED')</update>
+  <update id="updateSeatReservationStatus">update craft_table_seat s set s.status=case when s.enabled=0 then (case when s.status='UNUSED' then 'UNUSED' else 'DISABLED' end) when exists(select 1 from craft_table_booking b where b.seat_id=s.seat_id and b.status='RESERVED' and b.start_time&lt;=sysdate() and b.end_time&gt;sysdate()) then 'RESERVED' else 'FREE' end,s.update_time=sysdate() where s.seat_id=#{seatId} and s.del_flag='0' and s.status&lt;&gt;'OCCUPIED'</update>
+  <update id="releaseSeat">update craft_table_seat s set s.status=case when s.enabled=0 then (case when s.status='UNUSED' then 'UNUSED' else 'DISABLED' end) when exists(select 1 from craft_table_booking b where b.seat_id=s.seat_id and b.status='RESERVED' and b.start_time&lt;=sysdate() and b.end_time&gt;sysdate()) then 'RESERVED' else 'FREE' end,s.update_time=sysdate() where s.seat_id=#{seatId} and s.del_flag='0' and s.status='OCCUPIED'</update>
+  <insert id="insertSession" parameterType="com.ruoyi.system.domain.CraftTableSession" useGeneratedKeys="true" keyProperty="sessionId">insert into craft_table_session(seat_id,booking_id,member_id,customer_name,phone,open_time,duration_minutes,planned_end_time,status,active_flag,create_by,create_time) values(#{seatId},#{bookingId},#{memberId},#{customerName},#{phone},#{openTime},#{durationMinutes},#{plannedEndTime},'OPEN',1,#{createBy},sysdate())</insert>
+  <select id="selectSessionList" parameterType="com.ruoyi.system.domain.CraftTableSession" resultMap="SessionResult">
+    select ts.*,s.seat_name,f.floor_name,a.area_name,m.member_no,m.nickname as member_nickname,st.settle_no,st.pay_channel,st.points,st.deduct_amount,
+      (select group_concat(i.package_name order by i.item_id separator '、') from craft_settlement_item i where i.settle_id=st.settle_id) as package_name
+    from craft_table_session ts join craft_table_seat s on s.seat_id=ts.seat_id join craft_table_area a on a.area_id=s.area_id join craft_table_floor f on f.floor_id=s.floor_id
+    left join craft_member m on m.member_id=ts.member_id left join craft_settlement st on st.settle_id=ts.settle_id
+    <where><if test="seatId != null">and ts.seat_id=#{seatId}</if> <if test="memberNo != null and memberNo != ''">and m.member_no=#{memberNo}</if> <if test="payChannel != null and payChannel != ''">and st.pay_channel=#{payChannel}</if> <if test="params.packageId != null and params.packageId != ''">and exists(select 1 from craft_settlement_item pi where pi.settle_id=ts.settle_id and pi.package_id=#{params.packageId})</if> <if test="status != null and status != ''">and ts.status=#{status}</if> <if test="phone != null and phone != ''">and ts.phone like concat('%',#{phone},'%')</if> <if test="customerName != null and customerName != ''">and ts.customer_name like concat('%',#{customerName},'%')</if> <if test="params.beginTime != null and params.beginTime != ''">and ts.open_time&gt;=#{params.beginTime}</if> <if test="params.endTime != null and params.endTime != ''">and ts.open_time&lt;=#{params.endTime}</if></where>
+    order by ts.open_time desc
+  </select>
+  <select id="selectActiveSessionForUpdate" resultMap="SessionResult">select * from craft_table_session where seat_id=#{seatId} and status='OPEN' for update</select>
+  <select id="selectActiveSession" resultMap="SessionResult">
+    select ts.*,m.member_no,m.nickname as member_nickname from craft_table_session ts left join craft_member m on m.member_id=ts.member_id where ts.seat_id=#{seatId} and ts.status='OPEN' and ts.active_flag=1
+  </select>
+  <update id="updateSessionMember">update craft_table_session set member_id=#{memberId},update_time=sysdate() where session_id=#{sessionId} and status='OPEN'</update>
+  <update id="updateSessionSettle">update craft_table_session set settle_id=#{settleId} where session_id=#{sessionId}</update>
+  <select id="countOpenSessionByMember" resultType="int">select count(1) from craft_table_session where member_id=#{memberId} and status='OPEN'</select>
+  <update id="closeSession">update craft_table_session set status='CLOSED',active_flag=null,close_time=sysdate(),update_by=#{updateBy},update_time=sysdate() where session_id=#{sessionId} and status='OPEN'</update>
+</mapper>
