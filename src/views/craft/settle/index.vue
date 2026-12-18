@@ -45,9 +45,13 @@
       </el-table-column>
       <el-table-column label="渠道" width="90" align="center"><template #default="scope">{{ channelLabel(scope.row.payChannel) }}</template></el-table-column>
       <el-table-column label="储值价合计" width="100" align="right"><template #default="scope">¥{{ money(scope.row.storedAmount) }}</template></el-table-column>
-      <el-table-column label="余额扣款" width="140" align="right">
+      <el-table-column label="余额扣款" width="150" align="right">
         <template #default="scope">
-          <template v-if="Number(scope.row.deductAmount)">¥{{ money(scope.row.deductAmount) }}<div class="sub">赠 {{ money(scope.row.deductGift) }} / 返 {{ money(scope.row.deductRebate) }} / 本 {{ money(scope.row.deductPrincipal) }}</div></template>
+          <template v-if="Number(scope.row.deductAmount)">
+            ¥{{ money(scope.row.deductAmount) }}
+            <div class="sub">赠 {{ money(scope.row.deductGift) }} / 返 {{ money(scope.row.deductRebate) }} / 本 {{ money(scope.row.deductPrincipal) }}</div>
+            <div v-if="Number(scope.row.cashAmount) > 0" class="sub warn">现场补差 ¥{{ money(scope.row.cashAmount) }}</div>
+          </template>
           <template v-else>—</template>
         </template>
       </el-table-column>
@@ -99,7 +103,8 @@ function getList() {
 function handleQuery() { queryParams.pageNum = 1; getList() }
 function resetQuery() { dateRange.value = []; packageId.value = undefined; proxy.resetForm('queryRef'); handleQuery() }
 function handleRevoke(row) {
-  proxy.$prompt(`撤销后储值扣款按原明细退回，积分和邀请返利冲回（不足时允许为负）。消费单：${row.settleNo}`, '撤销结算', {
+  const cashNote = Number(row.cashAmount) > 0 ? `；该单含现场补差价 ¥${money(row.cashAmount)}，请线下另行退还顾客` : ''
+  proxy.$prompt(`撤销后储值扣款按原明细退回，积分和邀请返利冲回（不足时允许为负）${cashNote}。消费单：${row.settleNo}`, '撤销结算', {
     inputPlaceholder: '请填写撤销原因', inputValidator: v => !!v?.trim() || '请填写撤销原因', confirmButtonText: '确定撤销', type: 'warning'
   }).then(({ value }) => revokeSettle(row.settleId, value.trim())).then(() => { proxy.$modal.msgSuccess('已撤销'); getList() }).catch(() => {})
 }

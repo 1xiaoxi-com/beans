@@ -39,6 +39,9 @@
               <el-radio-button v-for="c in CHANNELS" :key="c.value" :value="c.value" :disabled="c.value === 'STORED' && !storedAllowed">{{ c.label }}</el-radio-button>
             </el-radio-group>
             <div v-if="member" class="form-tip">会员可用余额 ¥{{ Number(member.balance || 0).toFixed(2) }}<template v-if="!storedAllowed">，{{ storedTip }}</template></div>
+            <div v-if="payChannel === 'STORED' && isMixed" class="mixed-tip">
+              余额不足全额支付，将采用 <strong>混合支付</strong>：扣余额 <strong>¥{{ mixedDeduct.toFixed(2) }}</strong> + 现场补差价 <strong>¥{{ mixedCash.toFixed(2) }}</strong>
+            </div>
             <div class="form-tip">储值扣款需要顾客出示会员码，按赠送金 → 返利金 → 本金的顺序扣款。美团 / 抖音客人请先在平台商家端核销团购券</div>
           </el-form-item>
           <el-form-item v-if="needCode" label="会员码" required>
@@ -103,13 +106,17 @@ const finalPackages = computed(() => {
 })
 const totalPrice = computed(() => finalPackages.value.reduce((sum, p) => sum + Number(p.storedPrice), 0))
 const totalPoints = computed(() => finalPackages.value.reduce((sum, p) => sum + p.points, 0))
-/** 储值支付：必须关联会员、匹配到套餐、余额足够，不支持与其他方式混合 */
+/** 储值支付：必须关联会员、匹配到套餐、余额大于 0；余额不足时自动切换为混合支付（余额 + 现场补差价） */
+const memberBalance = computed(() => Number(member.value?.balance || 0))
+const isMixed = computed(() => !!member.value && finalPackages.value.length > 0 && memberBalance.value > 0 && memberBalance.value < totalPrice.value)
+const mixedDeduct = computed(() => Math.min(memberBalance.value, totalPrice.value))
+const mixedCash = computed(() => Math.max(0, Number((totalPrice.value - mixedDeduct.value).toFixed(2))))
 const storedTip = computed(() => {
   if (!member.value) return '储值支付必须关联会员'
   if (!canStored) return '当前账号没有储值扣款的权限'
   if (member.value.phoneBound === false) return '会员未绑定手机号，不能使用余额'
   if (!finalPackages.value.length) return '未匹配到套餐，不能用储值支付'
-  if (Number(member.value.balance || 0) < totalPrice.value) return '余额不足，不能用储值支付'
+  if (memberBalance.value <= 0) return '可用余额为 0，不能用储值支付'
   return ''
 })
 const storedAllowed = computed(() => !storedTip.value)
@@ -165,6 +172,9 @@ async function submit() {
   if (!member.value) {
     try { await proxy.$modal.confirm('未关联会员，本次结算不发积分。确定继续吗？') } catch { return }
   }
+  if (payChannel.value === 'STORED' && isMixed.value) {
+    try { await proxy.$modal.confirm(`本次采用混合支付：扣会员余额 ¥${mixedDeduct.value.toFixed(2)}，请现场另收差价 ¥${mixedCash.value.toFixed(2)}。确定结算吗？`) } catch { return }
+  }
   const noCodeStored = payChannel.value === 'STORED' && !code
   submitting.value = true
   try {
@@ -176,11 +186,13 @@ async function submit() {
       packageIds,
       changeReason: changed.value ? changeReason.value.trim() : undefined,
       payChannel: payChannel.value,
+      allowMixed: payChannel.value === 'STORED' && isMixed.value ? true : undefined,
       memberCode: code,
       remark: remark.value || undefined
     })
     const parts = []
     if (Number(res.data.deductAmount) > 0) parts.push(`扣余额 ¥${Number(res.data.deductAmount).toFixed(2)}`)
+    if (Number(res.data.cashAmount) > 0) parts.push(`现场补差 ¥${Number(res.data.cashAmount).toFixed(2)}`)
     if (res.data.points) parts.push(`发放 ${res.data.points} 积分`)
     proxy.$modal.msgSuccess(parts.length ? `结算完成，${parts.join('，')}` : '结算完成')
     emit('update:modelValue', false)
@@ -200,6 +212,8 @@ async function submit() {
 <style scoped>
 .mb16 { margin-bottom: 16px; }
 .form-tip { width: 100%; color: #909399; font-size: 12px; line-height: 18px; margin-top: 4px; }
+.mixed-tip { width: 100%; margin-top: 6px; padding: 6px 10px; border-radius: 6px; background: #fdf6ec; color: #b88230; font-size: 12px; line-height: 18px; }
+.mixed-tip strong { color: #e6a23c; }
 .summary { display: flex; justify-content: flex-end; gap: 24px; padding: 12px 16px; background: #f8fafc; border-radius: 8px; color: #606266; }
 .summary strong { color: #f56c6c; font-size: 18px; margin-left: 4px; }
 </style>

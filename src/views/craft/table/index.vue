@@ -134,6 +134,11 @@
           </div>
           <el-alert title="台位正在使用中" description="结束台位时选择支付渠道并结算，关联会员的按匹配套餐发放积分。" type="warning" :closable="false" show-icon />
           <el-button type="danger" class="full-button close-button" @click="handleClose" v-hasPermi="['craft:table:close']">结束台位并结算</el-button>
+          <div class="occupied-ops" v-hasPermi="['craft:table:open']">
+            <el-button plain icon="Switch" @click="openTransferDialog">换台</el-button>
+            <el-button plain icon="Timer" @click="openTimerDialog">修改计时</el-button>
+            <el-button type="warning" plain icon="CircleClose" @click="openVoidDialog">作废开台</el-button>
+          </div>
         </template>
 
         <el-alert v-else-if="effectiveStatus(selectedSeat) === 'UNUSED'" title="该台位尚未使用" description="请在「编辑布局」中启用该台位并保存后，再进行开台或预约。" type="info" :closable="false" show-icon />
@@ -154,6 +159,39 @@
       </el-form>
       <template #footer><el-button @click="bookingDialog = false">取消</el-button><el-button type="primary" :loading="submitting" @click="submitBooking">确定预约</el-button></template>
     </el-dialog>
+
+    <el-dialog v-model="transferDialog" title="台位换台" width="460px" append-to-body destroy-on-close>
+      <el-form label-width="88px">
+        <el-form-item label="当前台位"><el-input :model-value="selectedSeat?.seatName" disabled /></el-form-item>
+        <el-form-item label="目标空闲台" required>
+          <el-select v-model="transferTargetId" placeholder="请选择同业务类型空闲台位" filterable style="width: 100%">
+            <el-option v-for="s in transferableSeats" :key="s.seatId" :label="`${s.floorName} · ${s.areaName} · ${s.seatName}`" :value="s.seatId" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer><el-button @click="transferDialog = false">取消</el-button><el-button type="primary" :loading="submitting" @click="submitTransfer">确定换台</el-button></template>
+    </el-dialog>
+
+    <el-dialog v-model="timerDialog" title="修改开台计时" width="460px" append-to-body destroy-on-close>
+      <el-form label-width="96px">
+        <el-form-item label="当前台位"><el-input :model-value="selectedSeat?.seatName" disabled /></el-form-item>
+        <el-form-item label="计时方式">
+          <el-radio-group v-model="timerForm.timed">
+            <el-radio :value="false">全天不计时</el-radio>
+            <el-radio :value="true">按总时长计时</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item v-if="timerForm.timed" label="总时长(分钟)" required>
+          <el-input-number v-model="timerForm.durationMinutes" :min="1" :max="1440" :step="30" />
+          <div class="quick-mins">
+            <el-button size="small" @click="timerForm.durationMinutes = Math.min(1440, (timerForm.durationMinutes || 60) + 30)">+30分</el-button>
+            <el-button size="small" @click="timerForm.durationMinutes = Math.min(1440, (timerForm.durationMinutes || 60) + 60)">+1小时</el-button>
+            <el-button size="small" @click="timerForm.durationMinutes = Math.min(1440, (timerForm.durationMinutes || 60) + 120)">+2小时</el-button>
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer><el-button @click="timerDialog = false">取消</el-button><el-button type="primary" :loading="submitting" @click="submitTimer">保存计时</el-button></template>
+    </el-dialog>
   </div>
 </template>
 
@@ -164,7 +202,7 @@ import reservedSvg from '@/assets/images/table-reserved.svg'
 import occupiedSvg from '@/assets/images/table-occupied.svg'
 import disabledSvg from '@/assets/images/table-disabled.svg'
 import unusedSvg from '@/assets/images/table-unused.svg'
-import { addTableBooking, cancelTableBooking, getTableLayout, listTable, listTableBooking, openTable, saveTableLayout } from '@/api/craft/table'
+import { addTableBooking, cancelTableBooking, getTableLayout, listTable, listTableBooking, openTable, saveTableLayout, transferTableSeat, updateTableTimer, voidTableSession } from '@/api/craft/table'
 import MemberPicker from './components/MemberPicker.vue'
 import SettleDialog from './components/SettleDialog.vue'
 
@@ -178,6 +216,10 @@ const bookingLoading = ref(false)
 const editing = ref(false)
 const drawerVisible = ref(false)
 const bookingDialog = ref(false)
+const transferDialog = ref(false)
+const transferTargetId = ref(null)
+const timerDialog = ref(false)
+const timerForm = reactive({ timed: false, durationMinutes: 120 })
 const activeFloorId = ref('1')
 const floors = ref([])
 const layoutSnapshot = ref([])
@@ -214,6 +256,14 @@ const currentSeats = computed(() => visibleAreas.value.flatMap(area => (area.sea
 const selectedArea = computed(() => findAreaOfSeat(selectedSeat.value))
 const selectedAreaIndex = computed(() => (currentFloor.value?.areas || []).findIndex(area => (area.seats || []).includes(selectedSeat.value)))
 const selectedBooking = computed(() => reservedBookings.value.find(item => item.bookingId === openForm.bookingId))
+const transferableSeats = computed(() => {
+  if (!selectedSeat.value) return []
+  const biz = selectedSeat.value.bizType || 'BEAD'
+  return floors.value.flatMap(floor => (floor.areas || []).filter(a => !a._deleted).flatMap(area =>
+    (area.seats || []).filter(s => !s._deleted && s.seatId !== selectedSeat.value.seatId && effectiveStatus(s) === 'FREE' && (area.bizType || 'BEAD') === biz)
+      .map(s => ({ ...s, floorName: floor.floorName, areaName: area.areaName }))
+  ))
+})
 const pendingDeleteCount = computed(() => {
   const areas = floors.value.flatMap(floor => floor.areas || [])
   const seats = areas.flatMap(area => area.seats || [])
@@ -660,7 +710,7 @@ async function handleOpen(bookingId) {
     const bookingMember = !!bookingId && !!selectedBooking.value?.memberId && !openMember.value
     const inherit = bookingMember && inheritBookingMember.value
     const res = await openTable({ seatId: selectedSeat.value.seatId, bookingId: bookingId || undefined, memberId: openMember.value?.memberId, skipBookingMember: bookingMember && !inherit ? true : undefined, customerName: openForm.customerName || undefined, phone: openForm.phone || undefined, durationMinutes: timedOpening.value ? openForm.durationMinutes || null : null })
-    if (inherit && !res.data?.memberId) proxy.$modal.msgWarning('预约已核销并开台。预约会员已在其他台位开台或已停用，本台按散客开台')
+    if (inherit && !res.data?.memberId) proxy.$modal.msgWarning('预约已核销并开台。预约会员已停用，本台按散客开台')
     else proxy.$modal.msgSuccess(inherit ? '预约已核销并开台，已关联预约会员' : bookingId ? '预约已核销并开台' : '开台成功')
     drawerVisible.value = false
     await loadData()
@@ -676,6 +726,64 @@ function handleClose() {
 async function onSettled() {
   drawerVisible.value = false
   await loadData()
+}
+
+function openTransferDialog() {
+  if (!transferableSeats.value.length) return proxy.$modal.msgWarning('当前没有可切换的同类型空闲台位')
+  transferTargetId.value = null
+  transferDialog.value = true
+}
+
+async function submitTransfer() {
+  if (!transferTargetId.value) return proxy.$modal.msgWarning('请选择目标空闲台位')
+  submitting.value = true
+  try {
+    await transferTableSeat({ fromSeatId: selectedSeat.value.seatId, toSeatId: transferTargetId.value })
+    proxy.$modal.msgSuccess('换台成功')
+    transferDialog.value = false
+    drawerVisible.value = false
+    await loadData()
+  } finally {
+    submitting.value = false
+  }
+}
+
+function openTimerDialog() {
+  timerForm.timed = !!selectedSeat.value?.plannedEndTime
+  timerForm.durationMinutes = 120
+  timerDialog.value = true
+}
+
+async function submitTimer() {
+  if (timerForm.timed && (!timerForm.durationMinutes || timerForm.durationMinutes < 1)) return proxy.$modal.msgWarning('请输入有效的计时分钟数')
+  submitting.value = true
+  try {
+    await updateTableTimer({ seatId: selectedSeat.value.seatId, durationMinutes: timerForm.timed ? timerForm.durationMinutes : null })
+    proxy.$modal.msgSuccess('计时已更新')
+    timerDialog.value = false
+    await loadData()
+  } finally {
+    submitting.value = false
+  }
+}
+
+async function openVoidDialog() {
+  try {
+    const { value } = await proxy.$modal.prompt('作废后将释放当前台位且不生成消费单（若为预约核销且未过期会自动恢复预约）。请输入作废原因：', '作废误开台', {
+      confirmButtonText: '确定作废',
+      cancelButtonText: '取消',
+      inputValidator: v => (v && v.trim() ? true : '请填写作废原因')
+    })
+    submitting.value = true
+    await voidTableSession({ seatId: selectedSeat.value.seatId, reason: value.trim() })
+    proxy.$modal.msgSuccess('已作废本次开台并释放台位')
+    drawerVisible.value = false
+    await loadData()
+  } catch (e) {
+    if (e !== 'cancel' && e !== 'close') throw e
+  } finally {
+    submitting.value = false
+  }
 }
 
 function showBookingDialog() {
@@ -786,6 +894,9 @@ onBeforeUnmount(() => {
 .booking-group .el-tag { margin-left: 6px; }
 .booking-member { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; }
 .booking-member .el-checkbox { --el-checkbox-text-color: #475569; --el-checkbox-bg-color: #fff; --el-checkbox-input-border: 1px solid #cbd5e1; }
+.occupied-ops { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.occupied-ops .el-button { margin-left: 0; }
+.quick-mins { display: flex; gap: 8px; margin-top: 8px; width: 100%; }
 @media (max-width: 900px) {
   .workspace.editing { grid-template-columns: 1fr; }
   .edit-panel { max-height: none; }

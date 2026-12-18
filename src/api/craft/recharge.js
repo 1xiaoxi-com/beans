@@ -5,6 +5,7 @@ export function addRechargePackage(data) { return request({ url: '/craft/recharg
 export function updateRechargePackage(data) { return request({ url: '/craft/recharge/package', method: 'put', data }) }
 export function delRechargePackage(ids) { return request({ url: `/craft/recharge/package/${ids}`, method: 'delete' }) }
 export function listRechargeOrder(query) { return request({ url: '/craft/recharge/order/list', method: 'get', params: query }) }
+export function offlineRecharge(data) { return request({ url: '/craft/recharge/offline', method: 'post', data }) }
 export function listAgreement() { return request({ url: '/craft/recharge/agreement', method: 'get' }) }
 export function updateAgreement(code, content) { return request({ url: `/craft/recharge/agreement/${code}`, method: 'put', data: { content } }) }
 

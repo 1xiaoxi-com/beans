@@ -7,6 +7,7 @@
         <el-form-item v-for="rule in group.rules" :key="rule.key" :label="rule.name">
           <el-input-number v-if="rule.type === 'int'" v-model="values[rule.key]" :min="rule.min" :max="rule.max" :precision="0" :disabled="!canEdit" />
           <el-input-number v-else-if="rule.type === 'money' || rule.type === 'rate'" v-model="values[rule.key]" :min="rule.min" :max="rule.max" :precision="2" :step="1" :disabled="!canEdit" />
+          <el-input v-else-if="rule.type === 'subscribe'" v-model="values[rule.key]" type="textarea" :rows="2" :disabled="!canEdit" placeholder='留空不发送；示例：{"templateId":"模板ID","data":{"thing1":"变量名"}}' style="max-width:560px" />
           <el-input v-else v-model="values[rule.key]" :disabled="!canEdit" style="max-width:420px" />
           <div v-if="rule.remark" class="form-tip">{{ rule.remark }}</div>
         </el-form-item>

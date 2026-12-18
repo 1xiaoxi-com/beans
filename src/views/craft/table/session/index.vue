@@ -97,7 +97,7 @@
       </el-table-column>
       <el-table-column label="状态" align="center" width="100">
         <template #default="scope">
-          <el-tag :type="scope.row.status === 'OPEN' ? 'warning' : 'info'" disable-transitions>{{ statusLabel(scope.row.status) }}</el-tag>
+          <el-tag :type="scope.row.status === 'OPEN' ? 'warning' : (scope.row.status === 'VOIDED' ? 'danger' : 'info')" disable-transitions>{{ statusLabel(scope.row.status) }}</el-tag>
         </template>
       </el-table-column>
     </el-table>
@@ -121,7 +121,8 @@ const { proxy } = getCurrentInstance()
 
 const statusOptions = [
   { value: 'OPEN', label: '使用中' },
-  { value: 'CLOSED', label: '已结束' }
+  { value: 'CLOSED', label: '已结束' },
+  { value: 'VOIDED', label: '已作废' }
 ]
 
 const sessionList = ref([])

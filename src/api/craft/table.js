@@ -41,6 +41,17 @@ export function openTable(data) {
   return request({ url: '/craft/table/open', method: 'post', data })
 }
 
+export function transferTableSeat(data) {
+  return request({ url: '/craft/table/transfer', method: 'post', data })
+}
+
+export function updateTableTimer(data) {
+  return request({ url: '/craft/table/timer', method: 'put', data })
+}
+
+export function voidTableSession(data) {
+  return request({ url: '/craft/table/void', method: 'post', data })
+}
 
 export function listTableSession(query) {
   return request({ url: '/craft/table/session/list', method: 'get', params: query })
