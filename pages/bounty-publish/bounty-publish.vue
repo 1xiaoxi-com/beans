@@ -71,12 +71,12 @@
 			<text>我已阅读并同意</text>
 			<text class="link" @tap.stop="openRules">《悬赏规则》</text>
 		</view>
-		<button class="submit" :loading="submitting" :disabled="submitting" @tap="submit">提交审核</button>
+		<button class="submit" :loading="submitting" :disabled="submitting" @tap="submit">{{ editId ? '保存并重新提交审核' : '提交审核' }}</button>
 	</view>
 </template>
 
 <script>
-	import { publishBounty, uploadBountyImage, getBountyRules } from '@/api/bounty.js'
+	import { publishBounty, resubmitBounty, getBounty, uploadBountyImage, getBountyRules } from '@/api/bounty.js'
 	import { getAssets } from '@/api/member.js'
 	import { resolveUrl } from '@/utils/request.js'
 	import { requirePhone } from '@/utils/phone.js'
@@ -93,15 +93,40 @@
 		data() {
 			return {
 				DIFFICULTY_OPTIONS, BEAD_SIZES, PRODUCT_FORMS,
-				minReward: 50, points: 0, images: [], agreed: false, submitting: false,
+				editId: null, minReward: 50, points: 0, images: [], agreed: false, submitting: false,
 				minDate: dateText(new Date(Date.now() + 86400000)),
 				form: { title: '', requirement: '', difficulty: 'EASY', beadSize: '2.6mm', productForm: '挂件', finishedSize: '', reward: '', date: '', materialMode: 'SELF', takeMode: 'SELECT' }
 			}
 		},
-		onLoad() {
+		async onLoad(options) {
 			requirePhone('发布悬赏')
 			// 最低奖励积分读后台规则；取不到时按默认值，提交时后端还会再校验
 			getBountyRules().then(res => { if (res && res.minReward) this.minReward = res.minReward }).catch(() => {})
+			if (options && options.editId) {
+				this.editId = options.editId
+				uni.setNavigationBarTitle({ title: '修改重提悬赏' })
+				try {
+					const d = await getBounty(this.editId)
+					const b = d.bounty
+					if (b) {
+						this.images = (b.images || []).slice()
+						const dl = b.deadline ? String(b.deadline).slice(0, 10) : ''
+						this.form = {
+							title: b.title || '',
+							requirement: b.requirement || '',
+							difficulty: b.difficulty || 'EASY',
+							beadSize: b.beadSize || '2.6mm',
+							productForm: b.productForm || '挂件',
+							finishedSize: b.finishedSize || '',
+							reward: b.reward ? String(b.reward) : '',
+							date: dl >= this.minDate ? dl : '',
+							materialMode: b.materialMode || 'SELF',
+							takeMode: b.takeMode || 'SELECT'
+						}
+						this.agreed = true
+					}
+				} catch (e) {}
+			}
 		},
 		async onShow() {
 			preloadTemplates()
@@ -133,13 +158,14 @@
 				requestSubscribe(['BOUNTY_TAKEN', 'BOUNTY_ACCEPTING', 'BOUNTY_DONE'])
 				this.submitting = true
 				try {
-					const res = await publishBounty({
+					const payload = {
 						agreed: 'true', title: f.title.trim(), requirement: f.requirement.trim(), images: this.images.join(','),
 						difficulty: f.difficulty, beadSize: f.beadSize, productForm: f.productForm, finishedSize: f.finishedSize.trim(),
 						reward: String(reward), deadline: `${f.date} 20:00:00`, materialMode: f.materialMode, takeMode: f.takeMode
-					})
-					uni.showToast({ title: '已提交，等待门店审核', icon: 'none' })
-					setTimeout(() => uni.redirectTo({ url: '/pages/bounty-detail/bounty-detail?id=' + res.id }), 800)
+					}
+					const res = this.editId ? await resubmitBounty(this.editId, payload) : await publishBounty(payload)
+					uni.showToast({ title: this.editId ? '已重新提交审核' : '已提交，等待门店审核', icon: 'none' })
+					setTimeout(() => uni.redirectTo({ url: '/pages/bounty-detail/bounty-detail?id=' + (res.id || this.editId) }), 800)
 				} catch (e) {} finally { this.submitting = false }
 			}
 		}

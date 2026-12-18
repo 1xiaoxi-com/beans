@@ -31,6 +31,11 @@ export function applyWithdraw() {
 	return request({ url: '/app/wallet/withdraw', method: 'POST' })
 }
 
+/** 撤回待审核的提现申请 */
+export function cancelWithdraw(withdrawId) {
+	return request({ url: `/app/wallet/withdraw/${withdrawId}/cancel`, method: 'POST' })
+}
+
 /** 提现记录（分页） */
 export function listWithdraw(query) {
 	return request({ url: '/app/wallet/withdraw/list', method: 'GET', data: query })

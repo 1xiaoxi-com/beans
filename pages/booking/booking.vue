@@ -25,9 +25,9 @@
 				<view class="biz-main">
 					<view class="biz-line">
 						<text class="biz-name">美甲</text>
-						<text class="biz-tag">电话确认</text>
+						<text class="biz-tag">可选美甲师</text>
 					</view>
-					<text class="biz-desc">登记想来的时间，门店会打电话和你确认</text>
+					<text class="biz-desc">选日期、时段、意向款式及美甲师，门店确认后到店即做</text>
 				</view>
 				<uni-icons type="right" size="16" color="#c8c9cc"></uni-icons>
 			</view>
@@ -63,15 +63,53 @@
 				<view class="block-head">
 					<text class="block-step">2</text>
 					<text class="block-title">选择时段</text>
-					<text class="block-tip">{{ bizType === 'BEAD' ? '显示剩余台位' : '门店会电话确认具体时间' }}</text>
+					<text class="block-tip">{{ bizType === 'BEAD' ? '显示剩余台位' : '显示每时段剩余美甲名额' }}</text>
 				</view>
 				<view class="slot-grid">
 					<view v-for="s in slots" :key="s.slot" class="slot" :class="{ on: slot === s.slot, disabled: slotDisabled(s) }" @tap="pickSlot(s)">
 						<text class="slot-time">{{ s.slot }}</text>
-						<text v-if="slotDisabled(s)" class="slot-left full">{{ bizType === 'BEAD' ? '已约满' : '已过' }}</text>
+						<text v-if="slotDisabled(s)" class="slot-left full">{{ s.past ? '已过' : '已约满' }}</text>
 						<text v-else-if="bizType === 'BEAD'" class="slot-left">余 {{ s.beadLeft }} 位</text>
-						<text v-else class="slot-left">可预约</text>
+						<text v-else class="slot-left">余 {{ s.nailLeft }} 位</text>
 					</view>
+				</view>
+			</view>
+
+			<!-- 美甲：意向项目 / 美甲师 / 备注 -->
+			<view class="block" v-if="bizType === 'NAIL'">
+				<view class="block-head">
+					<text class="block-step">3</text>
+					<text class="block-title">款式与美甲师</text>
+					<text class="block-tip">选填，也可到店决定</text>
+				</view>
+				<view v-if="nailPackages.length" class="nail-group">
+					<text class="nail-label">意向美甲项目</text>
+					<view class="chip-wrap">
+						<text class="chip" :class="{ on: !selectedPackageId }" @tap="selectedPackageId = null">到店选款式</text>
+						<text v-for="p in nailPackages" :key="p.id" class="chip" :class="{ on: selectedPackageId === p.id }" @tap="selectedPackageId = p.id">{{ p.name }} ¥{{ p.storedPrice }}</text>
+					</view>
+				</view>
+				<view v-if="technicians.length" class="nail-group">
+					<text class="nail-label">选择美甲师</text>
+					<view class="tech-list">
+						<view class="tech-card" :class="{ on: !selectedTechId }" @tap="selectedTechId = null">
+							<text class="tech-name">到店安排</text>
+							<text class="tech-sub">不指定美甲师</text>
+						</view>
+						<view v-for="t in technicians" :key="t.id" class="tech-card" :class="{ on: selectedTechId === t.id, off: isTechBusy(t.id) }" @tap="pickTech(t)">
+							<view class="tech-top">
+								<image v-if="t.avatar" class="tech-avatar" :src="resolveUrl(t.avatar)" mode="aspectFill"></image>
+								<view class="tech-info">
+									<text class="tech-name">{{ t.name }}<text v-if="t.title" class="tech-title"> · {{ t.title }}</text></text>
+									<text class="tech-sub">{{ isTechBusy(t.id) ? '该时段已被预约' : (t.specialty || '在岗可约') }}</text>
+								</view>
+							</view>
+						</view>
+					</view>
+				</view>
+				<view class="nail-group">
+					<text class="nail-label">款式 / 颜色备注（选填）</text>
+					<input class="remark-input" v-model="remark" maxlength="200" placeholder="如：想做纯欲猫眼短甲 / 需卸甲 / 自带图" />
 				</view>
 			</view>
 
@@ -114,6 +152,9 @@
 						<view class="row"><text class="k">时段</text><text class="v">{{ order.slot }}</text></view>
 						<view class="row" v-if="order.bizType === 'BEAD'"><text class="k">台位</text><text class="v">{{ (order.seats || []).join('、') }}</text></view>
 						<view class="row" v-if="order.bizType === 'BEAD'"><text class="k">人数</text><text class="v">{{ people }} 人</text></view>
+						<view class="row" v-if="order.bizType === 'NAIL'"><text class="k">意向项目</text><text class="v">{{ order.serviceName || '到店选款式' }}</text></view>
+						<view class="row" v-if="order.bizType === 'NAIL'"><text class="k">美甲师</text><text class="v">{{ order.technicianName || '到店安排' }}</text></view>
+						<view class="row" v-if="order.remark"><text class="k">备注</text><text class="v">{{ order.remark }}</text></view>
 					</view>
 					<text class="modal-hold">{{ order.status === 'INTENT' ? '门店会在营业时间内电话联系你确认，请留意来电' : '到店后报会员号或手机号即可，无需核销码' }}</text>
 					<button class="modal-btn" @tap="closeOrder">我知道了</button>
@@ -141,6 +182,7 @@
 
 <script>
 	import { getOptions, submitBooking, listMyBookings, cancelBooking } from '@/api/booking.js'
+	import { resolveUrl } from '@/utils/request.js'
 	import { authState } from '@/utils/auth.js'
 	import { requirePhone } from '@/utils/phone.js'
 
@@ -159,6 +201,11 @@
 				slot: '',
 				people: 1,
 				maxPeople: 4,
+				nailPackages: [],
+				technicians: [],
+				selectedPackageId: null,
+				selectedTechId: null,
+				remark: '',
 				order: null,
 				submitting: false,
 				loaded: false,
@@ -171,7 +218,7 @@
 			canSubmit() {
 				if (!this.slot || !this.slotItem) return false
 				if (this.bizType === 'BEAD') return this.slotItem.beadLeft >= this.people
-				return !this.slotItem.past
+				return !this.slotItem.past && (this.slotItem.nailLeft > 0)
 			},
 			// 按钮点不了时说明原因：没选时段，或拼豆人数超过了所选时段剩余的台位
 			submitText() {
@@ -207,6 +254,18 @@
 				this.bizType = t
 				this.slot = ''
 				this.people = 1
+				this.selectedPackageId = null
+				this.selectedTechId = null
+				this.remark = ''
+			},
+			resolveUrl,
+			isTechBusy(techId) {
+				if (!this.slotItem || !this.slotItem.bookedTechnicianIds) return false
+				return this.slotItem.bookedTechnicianIds.includes(techId)
+			},
+			pickTech(t) {
+				if (this.isTechBusy(t.id)) return uni.showToast({ title: '该美甲师在该时段已被预约', icon: 'none' })
+				this.selectedTechId = t.id
 			},
 			resetBiz() {
 				this.bizType = ''
@@ -219,6 +278,8 @@
 					this.date = res.date
 					this.slots = res.slots
 					this.maxPeople = res.maxPeople || 4
+					this.nailPackages = res.nailPackages || []
+					this.technicians = res.technicians || []
 					this.loaded = true
 					// 重新加载后原来的时段可能不再可选
 					if (this.slot && !this.slots.some(s => s.slot === this.slot && !this.slotDisabled(s))) this.slot = ''
@@ -229,12 +290,14 @@
 				this.slot = ''
 				this.load(date)
 			},
-			// 美甲只要时段没开始就能登记意向
-			slotDisabled(s) { return this.bizType === 'BEAD' ? s.past || s.beadLeft <= 0 : s.past },
+			slotDisabled(s) { return this.bizType === 'BEAD' ? s.past || s.beadLeft <= 0 : s.past || s.nailLeft <= 0 },
 			pickSlot(s) {
 				if (this.slotDisabled(s)) return
 				this.slot = s.slot
 				if (this.bizType === 'BEAD' && s.beadLeft < this.people) this.people = s.beadLeft
+				if (this.bizType === 'NAIL' && this.selectedTechId && (s.bookedTechnicianIds || []).includes(this.selectedTechId)) {
+					this.selectedTechId = null
+				}
 			},
 			setPeople(n) {
 				if (n < 1 || n > this.maxPeople) return
@@ -245,7 +308,13 @@
 				if (!requirePhone('预约')) return
 				this.submitting = true
 				try {
-					const res = await submitBooking({ bizType: this.bizType, date: this.date, slot: this.slot, people: this.people })
+					const payload = { bizType: this.bizType, date: this.date, slot: this.slot, people: this.people }
+					if (this.bizType === 'NAIL') {
+						if (this.selectedPackageId) payload.packageId = String(this.selectedPackageId)
+						if (this.selectedTechId) payload.technicianId = String(this.selectedTechId)
+						if (this.remark.trim()) payload.remark = this.remark.trim()
+					}
+					const res = await submitBooking(payload)
 					this.order = Object.assign({}, res, { slot: this.slot })
 					this.loadMine()
 				} catch (e) {} finally {
@@ -271,7 +340,13 @@
 				return `${b.startTime.slice(5, 10).replace('-', '/')} ${b.startTime.slice(11, 16)}-${b.endTime.slice(11, 16)}`
 			},
 			bookingDesc(b) {
-				if (b.bizType === 'NAIL') return b.status === 'CONFIRMED' ? '门店已电话确认' : '意向预约，等待门店电话确认'
+				if (b.bizType === 'NAIL') {
+					const parts = [b.status === 'CONFIRMED' ? '门店已确认' : '等待门店确认']
+					if (b.serviceName) parts.push(b.serviceName)
+					if (b.technicianName) parts.push(`美甲师：${b.technicianName}`)
+					if (b.remark) parts.push(`备注：${b.remark}`)
+					return parts.join(' · ')
+				}
 				const seats = b.seats || []
 				return `${seats.length} 人 · 台位 ${seats.join('、')}`
 			},
@@ -414,6 +489,23 @@
 	.step-btn.off { color: $c-faint; background: $c-fill; }
 	.step-num { min-width: 48rpx; text-align: center; font-size: 36rpx; font-weight: 700; color: $c-title; }
 	.step-tip { font-size: 22rpx; color: $c-sub; }
+
+	.nail-group { margin-top: 24rpx; }
+	.nail-label { display: block; margin-bottom: 14rpx; font-size: 24rpx; font-weight: 600; color: $c-text; }
+	.chip-wrap { display: flex; flex-wrap: wrap; gap: 14rpx; }
+	.chip { padding: 12rpx 24rpx; font-size: 24rpx; color: $c-text; background: $c-fill; border: 2rpx solid transparent; border-radius: 28rpx; }
+	.chip.on { color: $c-primary; font-weight: 600; background: $c-primary-soft; border-color: $c-primary; }
+	.tech-list { display: flex; flex-wrap: wrap; gap: 14rpx; }
+	.tech-card { width: calc(50% - 7rpx); padding: 18rpx 20rpx; box-sizing: border-box; background: $c-fill; border: 2rpx solid transparent; border-radius: 20rpx; display: flex; flex-direction: column; gap: 6rpx; }
+	.tech-card.on { background: $c-primary-soft; border-color: $c-primary; }
+	.tech-card.off { opacity: .48; }
+	.tech-top { display: flex; align-items: center; gap: 14rpx; }
+	.tech-avatar { flex-shrink: 0; width: 64rpx; height: 64rpx; border-radius: 50%; background: #E5ECF5; }
+	.tech-info { min-width: 0; display: flex; flex-direction: column; gap: 4rpx; }
+	.tech-name { font-size: 26rpx; font-weight: 600; color: $c-title; }
+	.tech-title { font-size: 20rpx; font-weight: 400; color: $c-sub; }
+	.tech-sub { font-size: 20rpx; color: $c-sub; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.remark-input { height: 80rpx; padding: 0 22rpx; font-size: 26rpx; color: $c-title; background: $c-fill; border-radius: 18rpx; }
 
 	.footer-space { height: 40rpx; }
 	.footer {

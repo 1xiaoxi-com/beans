@@ -24,6 +24,11 @@ export function publishBounty(data) {
 	return request({ url: '/app/bounty', method: 'POST', data })
 }
 
+/** 审核驳回后修改并重新提交 */
+export function resubmitBounty(id, data) {
+	return request({ url: `/app/bounty/${id}/resubmit`, method: 'POST', data })
+}
+
 /** 发布页显示的规则数字：{ minReward }。取不到时页面用默认值，所以失败不提示 */
 export function getBountyRules() {
 	return request({ url: '/app/bounty/rules', method: 'GET', showErr: false })

@@ -70,6 +70,26 @@
 			<view class="thumbs"><image v-for="img in productPhotos" :key="img" class="thumb big" :src="resolveUrl(img)" mode="aspectFill" @tap="preview(productPhotos, img)"></image></view>
 		</view>
 
+		<!-- 双方站内留言板（仅发布人和接单人可见，禁止留联系方式） -->
+		<view v-if="showComments" class="card">
+			<view class="comment-head">
+				<text class="section">双方沟通留言（{{ comments.length }}）</text>
+				<text v-if="canComment" class="comment-add" @tap="openComment">发留言</text>
+			</view>
+			<text class="sub">仅发布人与接单人可见，用于确认色号、尺寸和细节，请勿发送联系方式</text>
+			<view v-if="!comments.length" class="comment-empty">暂无留言，点击右上角可向对方发消息</view>
+			<view v-for="c in comments" :key="c.commentId" class="comment-item" :class="{ mine: c.role === role }">
+				<view class="comment-meta">
+					<text class="comment-role">{{ c.role === 'PUBLISHER' ? '发布人' : '接单人' }} · {{ c.memberNickname || '微信用户' }}</text>
+					<text class="sub">{{ c.createTime }}</text>
+				</view>
+				<text class="comment-body">{{ c.content }}</text>
+				<view v-if="split(c.images).length" class="thumbs">
+					<image v-for="img in split(c.images)" :key="img" class="thumb" :src="resolveUrl(img)" mode="aspectFill" @tap="preview(split(c.images), img)"></image>
+				</view>
+			</view>
+		</view>
+
 		<!-- 申诉 -->
 		<view v-if="appeals.length" class="card">
 			<text class="section">申诉</text>
@@ -109,10 +129,10 @@
 					</view>
 				</template>
 				<template v-if="formType !== 'review'">
-					<textarea class="textarea" v-model="form.content" :maxlength="formType === 'progress' ? 200 : 500" :placeholder="formType === 'progress' ? '进度说明（选填）' : '请说明情况，不要填写联系方式'" />
+					<textarea class="textarea" v-model="form.content" :maxlength="formType === 'progress' ? 200 : 500" :placeholder="formType === 'progress' ? '进度说明（选填）' : formType === 'comment' ? '输入想与对方沟通的细节（色号、尺寸等），请勿填写手机号或微信号' : '请说明情况，不要填写联系方式'" />
 					<view class="thumbs">
 						<image v-for="img in form.images" :key="img" class="thumb" :src="resolveUrl(img)" mode="aspectFill"></image>
-						<view v-if="form.images.length < 9" class="thumb add" @tap="addImages"><uni-icons type="plusempty" size="28" color="#bbb"></uni-icons></view>
+						<view v-if="form.images.length < (formType === 'comment' ? 3 : 9)" class="thumb add" @tap="addImages"><uni-icons type="plusempty" size="28" color="#bbb"></uni-icons></view>
 					</view>
 				</template>
 				<button class="submit" :loading="busy === 'form'" :disabled="!!busy" @tap="submitForm">提交</button>
@@ -136,7 +156,7 @@
 		data() {
 			return {
 				STATUS, DIFFICULTY, APPEAL_TYPES, REVIEW_TAGS, APPLY_STATUS, RESULT,
-				id: null, b: null, role: 'VIEWER', myApply: null, applies: [], progress: [], deposits: [], appeals: [], reviews: [], autoConfirmDays: 7,
+				id: null, b: null, role: 'VIEWER', myApply: null, applies: [], progress: [], deposits: [], appeals: [], reviews: [], comments: [], autoConfirmDays: 7, overdueReclaimHours: 24, canReclaim: false,
 				busy: '', formType: '', form: { percent: 0, content: '', images: [], type: 'MISMATCH', stars: 5, tags: [] }
 			}
 		},
@@ -146,7 +166,9 @@
 				return d ? this.split(d.images) : []
 			},
 			myReviewed() { return this.reviews.some(r => r.reviewerRole === this.role) },
-			formTitle() { return { progress: '提交制作进度', appeal: '发起申诉', evidence: '补充陈述和证据', review: '评价' }[this.formType] },
+			canComment() { return this.b && this.role !== 'VIEWER' && !!this.b.takerId && ['MAKING', 'ACCEPTING', 'APPEALING'].includes(this.b.status) },
+			showComments() { return this.role !== 'VIEWER' && (this.canComment || this.comments.length > 0) },
+			formTitle() { return { progress: '提交制作进度', comment: '发送站内留言', appeal: '发起申诉', evidence: '补充陈述和证据', review: '评价' }[this.formType] },
 			notice() {
 				const b = this.b
 				if (!b) return null
@@ -157,6 +179,7 @@
 				if (b.status === 'APPEALING') return { type: 'warn', text: '申诉处理中，门店会听取双方陈述后仲裁。' }
 				if (b.status === 'ACCEPTING') return { type: 'info', text: this.role === 'PUBLISHER' ? `成品已寄存门店，请到店验收领取，或查看照片后线上确认。寄存 ${this.autoConfirmDays} 天后未验收也未申诉将自动确认。` : '成品已寄存门店，等待发布人验收。' }
 				if (b.status === 'MAKING') {
+					if (this.canReclaim) return { type: 'warn', text: `接单人已超过截止时间 ${this.overdueReclaimHours} 小时仍未寄存成品，你可以直接点击下方「超期收回」解约并退回全额积分，也可以选择延期。` }
 					if (b.cancelRequestBy && b.cancelRequestBy !== this.role) return { type: 'warn', text: '对方申请取消这个悬赏，同意后取消并退回积分。' }
 					if (b.cancelRequestBy) return { type: 'info', text: '已申请取消，等待对方同意。' }
 					if (b.extendDeadline) return { type: 'warn', text: `发布人申请延期到 ${b.extendDeadline}${this.role === 'TAKER' ? '，同意后生效。' : '，等待接单人同意。'}` }
@@ -172,9 +195,11 @@
 				const list = []
 				const add = (key, label, style = '') => list.push({ key, label, style })
 				if (this.role === 'PUBLISHER') {
+					if (b.status === 'REJECTED') add('resubmit', '修改后重提', 'primary')
 					if (['REVIEWING', 'OPEN'].includes(b.status)) add('cancel', '取消悬赏', 'ghost')
 					if (b.status === 'MAKING' && !b.startedTime) add('request-cancel', b.cancelRequestBy === 'TAKER' ? '同意取消' : '申请取消', 'ghost')
 					if (b.status === 'MAKING') add('extend', '申请延期', 'ghost')
+					if (this.canReclaim) add('reclaim', '超期收回', 'danger')
 					if (['MAKING', 'ACCEPTING'].includes(b.status)) add('appeal', '申诉', 'ghost')
 					if (b.status === 'ACCEPTING') add('accept', '确认验收', 'primary')
 				} else if (this.role === 'TAKER') {
@@ -214,7 +239,10 @@
 					this.deposits = d.deposits || []
 					this.appeals = d.appeals || []
 					this.reviews = d.reviews || []
+					this.comments = d.comments || []
 					if (d.autoConfirmDays) this.autoConfirmDays = d.autoConfirmDays
+					if (d.overdueReclaimHours) this.overdueReclaimHours = d.overdueReclaimHours
+					this.canReclaim = !!d.canReclaim
 				} catch (e) {
 					setTimeout(() => uni.navigateBack(), 1200)
 				}
@@ -254,6 +282,12 @@
 						if (await this.confirm('确认验收后奖励积分将结算给接单人，不可撤销。请先查看寄存照片或到店验收。')) this.call('accept', {}, '已确认验收')
 						return
 					case 'agree-extend': return this.call('agree-extend', {}, '已同意延期')
+					case 'resubmit':
+						uni.navigateTo({ url: `/pages/bounty-publish/bounty-publish?editId=${this.id}` })
+						return
+					case 'reclaim':
+						if (await this.confirm(`接单人已超期 ${this.overdueReclaimHours} 小时未交付，确认收回悬赏吗？收回后全额奖励积分立即退回，接单人将计一次违约。`)) this.call('reclaim', {}, '已收回，积分已退回')
+						return
 					case 'extend': return this.pickExtend()
 					default:
 						this.formType = a.key
@@ -280,9 +314,15 @@
 				if (i >= 0) this.form.tags.splice(i, 1)
 				else this.form.tags.push(t)
 			},
+			openComment() {
+				this.formType = 'comment'
+				this.form = { percent: 0, content: '', images: [], type: 'MISMATCH', stars: 5, tags: [] }
+				this.$refs.formPopup.open()
+			},
 			addImages() {
+				const max = this.formType === 'comment' ? 3 : 9
 				uni.chooseImage({
-					count: 9 - this.form.images.length,
+					count: max - this.form.images.length,
 					sizeType: ['compressed'],
 					success: async (res) => {
 						uni.showLoading({ title: '上传中' })
@@ -297,7 +337,10 @@
 				const images = f.images.join(',')
 				let data
 				if (this.formType === 'progress') data = { percent: String(f.percent), note: f.content, images }
-				else if (this.formType === 'appeal') {
+				else if (this.formType === 'comment') {
+					if (!f.content.trim()) return uni.showToast({ title: '请输入留言内容', icon: 'none' })
+					data = { content: f.content.trim(), images }
+				} else if (this.formType === 'appeal') {
 					if (!f.content.trim()) return uni.showToast({ title: '请说明申诉情况', icon: 'none' })
 					data = { type: f.type, content: f.content, images }
 				} else if (this.formType === 'evidence') {
@@ -399,6 +442,17 @@
 	}
 	.bar-btn.primary { @include btn-primary; }
 	.bar-btn.ghost { @include btn-soft; }
+	.bar-btn.danger { color: #fff; background: $c-minus; }
+
+	.comment-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6rpx; }
+	.comment-head .section { margin-top: 0; }
+	.comment-add { font-size: 24rpx; font-weight: 600; color: $c-primary; padding: 6rpx 22rpx; background: $c-primary-soft; border-radius: 24rpx; }
+	.comment-empty { padding: 28rpx 0 8rpx; text-align: center; font-size: 24rpx; color: $c-sub; }
+	.comment-item { margin-top: 18rpx; padding: 20rpx 22rpx; background: $c-fill; border-radius: 18rpx; }
+	.comment-item.mine { background: $c-primary-soft; }
+	.comment-meta { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; margin-bottom: 8rpx; }
+	.comment-role { font-size: 24rpx; font-weight: 600; color: $c-title; }
+	.comment-body { display: block; font-size: 26rpx; color: $c-text; line-height: 38rpx; white-space: pre-wrap; }
 
 	.sheet { padding: 36rpx 28rpx calc(32rpx + env(safe-area-inset-bottom)); background: #fff; border-radius: 32rpx 32rpx 0 0; }
 	.sheet-title { display: block; margin-bottom: 24rpx; font-size: 32rpx; font-weight: 700; color: $c-title; }
