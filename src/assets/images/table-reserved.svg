@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" fill="none" role="img" aria-label="拼豆桌位：预定">
+  <title>拼豆桌位 · 预定</title>
+  <desc>俯视单桌位与圆凳；已为客人预留。透明背景、纯矢量。</desc>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <!-- Circular stool: shared geometry across all four states. -->
+    <rect x="72" y="153" width="56" height="15" rx="7.5" fill="#DCD1EA" stroke="#8973A6" stroke-width="2.8"/>
+    <circle cx="100" cy="162" r="24" fill="#E1D5EF" stroke="#8973A6" stroke-width="3.2"/>
+    <path d="M86 151.5a17.5 17.5 0 0 1 21-5" fill="none" stroke="#FFFFFF" stroke-opacity=".85" stroke-width="3.2"/>
+    <!-- Table edge and top; no drop-shadow, background, or raster content. -->
+    <rect x="21" y="29" width="158" height="104" rx="19" fill="#DCD1EA" stroke="#8973A6" stroke-width="3.2"/>
+    <rect x="21" y="22" width="158" height="104" rx="19" fill="#F5F1FB" stroke="#8973A6" stroke-width="3.2"/>
+    <path d="M31 57V43a11 11 0 0 1 11-11h108" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-opacity=".85"/>
+    <!-- A tiny four-bead corner detail identifies the craft-table family. -->
+    <circle cx="40" cy="42" r="2.1" fill="none" stroke="#B9A5D0" stroke-width="1.6"/>
+<circle cx="48" cy="42" r="2.1" fill="none" stroke="#B9A5D0" stroke-width="1.6"/>
+<circle cx="40" cy="50" r="2.1" fill="none" stroke="#B9A5D0" stroke-width="1.6"/>
+<circle cx="48" cy="50" r="2.1" fill="none" stroke="#B9A5D0" stroke-width="1.6"/>
+    <path d="M149 43h12" fill="none" stroke="#B9A5D0" stroke-width="2.8"/>
+    <!-- Shape + color both encode business status. -->
+    <circle cx="100" cy="76" r="23" fill="#9A84B7"/>
+    <g><circle cx="100" cy="76" r="13" fill="none" stroke="#FFFFFF" stroke-width="3.1"/>
+      <path d="M100 68v8l5.5 3.5" fill="none" stroke="#FFFFFF" stroke-width="3.1"/></g>
+    <path d="M89 112h22" fill="none" stroke="#B9A5D0" stroke-width="2.8"/>
+  </g>
+</svg>

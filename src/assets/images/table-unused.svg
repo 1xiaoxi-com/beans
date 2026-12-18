@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" fill="none" role="img" aria-label="拼豆桌位：未使用">
+  <title>拼豆桌位 · 未使用</title>
+  <desc>俯视单桌位与圆凳；尚未启用。透明背景、纯矢量。</desc>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <!-- Circular stool: shared geometry across all five states. -->
+    <rect x="72" y="153" width="56" height="15" rx="7.5" fill="#DDE3EA" stroke="#94A3B8" stroke-width="2.8"/>
+    <circle cx="100" cy="162" r="24" fill="#E6EBF1" stroke="#94A3B8" stroke-width="3.2"/>
+    <path d="M86 151.5a17.5 17.5 0 0 1 21-5" fill="none" stroke="#FFFFFF" stroke-opacity=".85" stroke-width="3.2"/>
+    <!-- Table edge and top; dashed outline marks a seat that is not yet in service. -->
+    <rect x="21" y="29" width="158" height="104" rx="19" fill="#DDE3EA" stroke="#94A3B8" stroke-width="3.2"/>
+    <rect x="21" y="22" width="158" height="104" rx="19" fill="#F7F9FB" stroke="#94A3B8" stroke-width="3.2" stroke-dasharray="9 7"/>
+    <path d="M31 57V43a11 11 0 0 1 11-11h108" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-opacity=".85"/>
+    <!-- A tiny four-bead corner detail identifies the craft-table family. -->
+    <circle cx="40" cy="42" r="2.1" fill="none" stroke="#B6C2D1" stroke-width="1.6"/>
+<circle cx="48" cy="42" r="2.1" fill="none" stroke="#B6C2D1" stroke-width="1.6"/>
+<circle cx="40" cy="50" r="2.1" fill="none" stroke="#B6C2D1" stroke-width="1.6"/>
+<circle cx="48" cy="50" r="2.1" fill="none" stroke="#B6C2D1" stroke-width="1.6"/>
+    <path d="M149 43h12" fill="none" stroke="#B6C2D1" stroke-width="2.8"/>
+    <!-- Shape + color both encode business status: hollow dashed ring = not yet enabled. -->
+    <circle cx="100" cy="76" r="23" fill="none" stroke="#A8B4C2" stroke-width="3.4" stroke-dasharray="6 5"/>
+    <g><path d="M100 66v20" fill="none" stroke="#A8B4C2" stroke-width="3.4"/>
+      <path d="M90 76h20" fill="none" stroke="#A8B4C2" stroke-width="3.4"/></g>
+    <path d="M89 112h22" fill="none" stroke="#B6C2D1" stroke-width="2.8"/>
+  </g>
+</svg>
