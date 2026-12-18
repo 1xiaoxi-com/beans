@@ -30,12 +30,13 @@ public class AppBookingController extends BaseController
     @GetMapping("/options")
     public AjaxResult options(String date) { return success(bookingService.options(date)); }
 
-    /** 预约：JSON 请求体，bizType = BEAD / NAIL，date = yyyy-MM-dd，slot = HH:mm-HH:mm，people 拼豆人数 */
+    /** 预约：JSON 请求体，bizType = BEAD / NAIL，date = yyyy-MM-dd，slot = HH:mm-HH:mm，people 拼豆人数，packageId/technicianId/remark 美甲可选 */
     @RateLimiter(key = "app_booking:", time = 60, count = 10, limitType = LimitType.IP)
     @PostMapping
     public AjaxResult book(@RequestBody Map<String, String> body)
     {
-        return success(bookingService.book(AppMemberContextHolder.getMemberId(), body.get("bizType"), body.get("date"), body.get("slot"), parsePeople(body.get("people"))));
+        return success(bookingService.book(AppMemberContextHolder.getMemberId(), body.get("bizType"), body.get("date"), body.get("slot"),
+                parsePeople(body.get("people")), parseLong(body.get("packageId")), parseLong(body.get("technicianId")), body.get("remark")));
     }
 
     @GetMapping("/mine")
@@ -52,5 +53,11 @@ public class AppBookingController extends BaseController
     {
         try { return value == null || value.isBlank() ? null : Integer.valueOf(value.trim()); }
         catch (NumberFormatException e) { throw new ServiceException("到店人数不正确"); }
+    }
+
+    private static Long parseLong(String value)
+    {
+        try { return value == null || value.isBlank() ? null : Long.valueOf(value.trim()); }
+        catch (NumberFormatException e) { throw new ServiceException("参数格式不正确"); }
     }
 }

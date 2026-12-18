@@ -15,6 +15,7 @@ public class CraftWithdraw extends BaseEntity
 
     public static final String STATUS_PENDING = "PENDING";
     public static final String STATUS_REJECTED = "REJECTED";
+    public static final String STATUS_CANCELLED = "CANCELLED";
     public static final String STATUS_PAYING = "PAYING";
     public static final String STATUS_COMPLETED = "COMPLETED";
 

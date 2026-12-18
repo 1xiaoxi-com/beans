@@ -13,6 +13,12 @@ public interface ICraftBountyService
 {
     // ---- 会员端 ----
     CraftBounty publish(Long memberId, CraftBounty draft);
+    /** 被驳回后修改并重新提交审核（重新冻结积分并回到 REVIEWING） */
+    CraftBounty resubmit(Long memberId, Long bountyId, CraftBounty draft);
+    /** 制作中超过截止时间+宽限期仍未寄存成品：发布人一键收回解约并退回全额积分 */
+    void reclaimOverdue(Long memberId, Long bountyId);
+    /** 悬赏双方站内留言（仅发布人和接单人可用，拦截联系方式并做内容安全检测） */
+    void addComment(Long memberId, Long bountyId, String content, String images);
     List<CraftBounty> hall(CraftBounty query, String sort, Integer minReward, Integer maxReward);
     List<CraftBounty> mine(Long memberId, String role, String status);
     /** 详情：悬赏、申请、进度、寄存、申诉、评价；按查看人身份过滤可见内容 */

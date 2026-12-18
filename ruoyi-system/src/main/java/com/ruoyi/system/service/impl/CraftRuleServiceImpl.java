@@ -52,6 +52,7 @@ public class CraftRuleServiceImpl implements ICraftRuleService
         add(new Rule("craft.bounty.maxPublishing", "拼豆悬赏", "int", 1, 100));
         add(new Rule("craft.bounty.maxTaking", "拼豆悬赏", "int", 1, 100));
         add(new Rule("craft.bounty.autoConfirmDays", "拼豆悬赏", "int", 1, 60));
+        add(new Rule("craft.bounty.overdueReclaimHours", "拼豆悬赏", "int", 1, 720));
         add(new Rule("craft.bounty.takerExpRate", "拼豆悬赏", "rate", 0, 10));
         add(new Rule("craft.bounty.publisherExpRate", "拼豆悬赏", "rate", 0, 10));
         add(new Rule("craft.credit.defaultPenalty", "信用分", "int", 0, 100));
@@ -65,6 +66,7 @@ public class CraftRuleServiceImpl implements ICraftRuleService
         add(new Rule("craft.booking.days", "到店预约", "int", 1, 60));
         add(new Rule("craft.booking.maxActive", "到店预约", "int", 1, 20));
         add(new Rule("craft.booking.maxPeople", "到店预约", "int", 1, 20));
+        add(new Rule("craft.booking.nailMaxPerSlot", "到店预约", "int", 1, 50));
         add(new Rule("craft.exchange.expireDays", "积分兑换", "int", 1, 365));
         add(new Rule("craft.exchange.remindDays", "积分兑换", "int", 0, 30));
         for (String scene : List.of("SETTLE", "RECHARGE", "WITHDRAW", "BOUNTY_TAKEN", "BOUNTY_ACCEPTING", "BOUNTY_DONE", "BOUNTY_OVERDUE", "EXCHANGE_EXPIRE"))

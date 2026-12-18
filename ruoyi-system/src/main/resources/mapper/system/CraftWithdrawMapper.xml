@@ -48,6 +48,7 @@
     where withdraw_id=#{withdrawId} and status='PENDING'
   </update>
   <update id="updateRejected">update craft_withdraw set status='REJECTED',review_by=#{reviewBy},review_time=#{reviewTime},reject_reason=#{reason} where withdraw_id=#{withdrawId} and status='PENDING'</update>
+  <update id="updateCancelled">update craft_withdraw set status='CANCELLED',complete_time=#{completeTime} where withdraw_id=#{withdrawId} and status='PENDING'</update>
   <update id="updateCompleted">update craft_withdraw set status='COMPLETED',complete_time=#{completeTime} where withdraw_id=#{withdrawId} and status='PAYING'</update>
 
   <insert id="insertItem" parameterType="com.ruoyi.system.domain.CraftWithdrawItem" useGeneratedKeys="true" keyProperty="itemId">

@@ -20,6 +20,7 @@ import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.system.domain.CraftBounty;
 import com.ruoyi.system.domain.CraftBountyAppeal;
 import com.ruoyi.system.domain.CraftBountyApply;
+import com.ruoyi.system.domain.CraftBountyComment;
 import com.ruoyi.system.domain.CraftBountyDeposit;
 import com.ruoyi.system.domain.CraftBountyEvidence;
 import com.ruoyi.system.domain.CraftBountyProgress;
@@ -90,6 +91,94 @@ public class CraftBountyServiceImpl implements ICraftBountyService
             throw new ServiceException("同时进行中的发布不能超过 " + ruleService.getInt("craft.bounty.maxPublishing") + " 个");
         }
         CraftBounty b = new CraftBounty();
+        Date now = new Date();
+        fillDraft(b, draft, member, now);
+        b.setPublisherId(memberId);
+        b.setBountyNo("B" + DateUtils.dateTimeNow(DateUtils.YYYYMMDDHHMMSS) + String.format("%04d", ThreadLocalRandom.current().nextInt(10000)));
+        b.setCreateTime(now);
+        b.setStatus(CraftBounty.REVIEWING);
+
+        bountyMapper.insertBounty(b);
+        // 冻结奖励积分（PRD 7.7.2 第 2 条），可用积分不足时失败并回滚
+        pointsService.changeWithFrozen(memberId, ICraftPointsService.BIZ_BOUNTY_FREEZE, b.getBountyNo(), -b.getReward(), b.getReward(),
+                "发布悬赏冻结 · " + b.getTitle(), "", null);
+        notifyBounty(memberId, b, "悬赏已提交", "已冻结 " + b.getReward() + " 积分，门店审核通过后在大厅展示");
+        return bountyMapper.selectBountyById(b.getBountyId());
+    }
+
+    @Override
+    @Transactional
+    public CraftBounty resubmit(Long memberId, Long bountyId, CraftBounty draft)
+    {
+        CraftMember member = requireActiveMember(memberId, "发布悬赏");
+        honorService.assertNotBanned(memberId);
+        CraftBounty b = lockAs(bountyId, memberId, PUBLISHER);
+        if (!CraftBounty.REJECTED.equals(b.getStatus())) throw new ServiceException("只有审核未通过的悬赏可以修改重提");
+        if (bountyMapper.countPublishing(memberId) >= ruleService.getInt("craft.bounty.maxPublishing"))
+        {
+            throw new ServiceException("同时进行中的发布不能超过 " + ruleService.getInt("craft.bounty.maxPublishing") + " 个");
+        }
+        Date now = new Date();
+        fillDraft(b, draft, member, now);
+        b.setUpdateTime(now);
+        if (bountyMapper.resubmitBounty(b) != 1) throw new ServiceException("悬赏状态已变化，请刷新重试");
+        pointsService.changeWithFrozen(memberId, ICraftPointsService.BIZ_BOUNTY_FREEZE, b.getBountyNo(), -b.getReward(), b.getReward(),
+                "重提悬赏冻结 · " + b.getTitle(), "", null);
+        notifyBounty(memberId, b, "悬赏已重新提交", "已冻结 " + b.getReward() + " 积分，门店审核通过后在大厅展示");
+        return bountyMapper.selectBountyById(b.getBountyId());
+    }
+
+    @Override
+    @Transactional
+    public void reclaimOverdue(Long memberId, Long bountyId)
+    {
+        CraftBounty b = lockAs(bountyId, memberId, PUBLISHER);
+        if (!CraftBounty.MAKING.equals(b.getStatus())) throw new ServiceException("只有制作中的悬赏可以超期收回");
+        int hours = overdueReclaimHours();
+        long unlockAt = b.getDeadline().getTime() + hours * 3_600_000L;
+        if (System.currentTimeMillis() < unlockAt)
+        {
+            throw new ServiceException("超过截止时间 " + hours + " 小时后才可一键收回");
+        }
+        if (b.getTakerId() != null) honorService.penalize(b.getTakerId(), "制作超期未交付被发布人收回", bountyId, "");
+        close(b, CraftBounty.CANCELLED, "制作超期 " + hours + " 小时未交付，发布人一键收回", "");
+    }
+
+    @Override
+    @Transactional
+    public void addComment(Long memberId, Long bountyId, String content, String images)
+    {
+        CraftMember member = memberMapper.selectMemberById(memberId);
+        if (member == null || CraftMember.STATUS_DISABLED.equals(member.getStatus())) throw new ServiceException("会员不存在或已停用");
+        CraftBounty b = lockParty(bountyId, memberId);
+        if (b.getTakerId() == null || !Set.of(CraftBounty.MAKING, CraftBounty.ACCEPTING, CraftBounty.APPEALING).contains(b.getStatus()))
+        {
+            throw new ServiceException("仅选定接单人后至结单前可以互相留言");
+        }
+        String body = text(content, "留言内容", 500, true);
+        if (CONTACT.matcher(body).find()) throw new ServiceException("留言不能包含手机号、微信号等联系方式或外部交易信息");
+        String checked = contentSecurity.checkText(member.getOpenid(), body);
+        if (checked != null && checked.startsWith("风险")) throw new ServiceException("留言内容未通过安全检测，请修改后发送");
+        String photos = images(images, false);
+        if (!photos.isEmpty() && photos.split(",").length > 3) throw new ServiceException("留言图片最多 3 张");
+
+        String role = memberId.equals(b.getPublisherId()) ? PUBLISHER : TAKER;
+        CraftBountyComment c = new CraftBountyComment();
+        c.setBountyId(bountyId);
+        c.setMemberId(memberId);
+        c.setRole(role);
+        c.setContent(body);
+        c.setImages(photos);
+        c.setCreateTime(new Date());
+        bountyMapper.insertComment(c);
+
+        Long otherId = PUBLISHER.equals(role) ? b.getTakerId() : b.getPublisherId();
+        String senderRole = PUBLISHER.equals(role) ? "发布人" : "接单人";
+        notifyBounty(otherId, b, "悬赏收到新留言", senderRole + "：" + (body.length() > 60 ? body.substring(0, 60) + "…" : body));
+    }
+
+    private void fillDraft(CraftBounty b, CraftBounty draft, CraftMember member, Date now)
+    {
         b.setTitle(text(draft.getTitle(), "标题", 50, true));
         b.setRequirement(text(draft.getRequirement(), "制作要求", 1000, true));
         b.setImages(images(draft.getImages(), true));
@@ -101,28 +190,22 @@ public class CraftBountyServiceImpl implements ICraftBountyService
         int min = ruleService.getInt("craft.bounty.minReward");
         if (draft.getReward() == null || draft.getReward() < min) throw new ServiceException("奖励积分不能低于 " + min);
         b.setReward(draft.getReward());
-        Date now = new Date();
         if (draft.getDeadline() == null || draft.getDeadline().getTime() < now.getTime() + 86_400_000L) throw new ServiceException("截止时间至少在 24 小时之后");
         b.setDeadline(draft.getDeadline());
         b.setMaterialMode(CraftBounty.MATERIAL_PUBLISHER.equals(draft.getMaterialMode()) ? CraftBounty.MATERIAL_PUBLISHER : CraftBounty.MATERIAL_SELF);
         b.setTakeMode(CraftBounty.TAKE_FIRST.equals(draft.getTakeMode()) ? CraftBounty.TAKE_FIRST : CraftBounty.TAKE_SELECT);
         b.setServiceRate(ruleService.getDecimal("craft.bounty.serviceRate"));
-        b.setPublisherId(memberId);
-        b.setBountyNo("B" + DateUtils.dateTimeNow(DateUtils.YYYYMMDDHHMMSS) + String.format("%04d", ThreadLocalRandom.current().nextInt(10000)));
-        b.setCreateTime(now);
-        b.setStatus(CraftBounty.REVIEWING);
-
         // 含联系方式、外部交易信息的直接拒绝；其余交给微信内容安全检测，结果供门店审核参考
         String content = b.getTitle() + "\n" + b.getRequirement() + "\n" + b.getFinishedSize() + "\n" + b.getProductForm();
         if (CONTACT.matcher(content).find()) throw new ServiceException("内容不能包含手机号、微信号等联系方式或外部交易信息");
         b.setSecurityResult(contentSecurity.checkText(member.getOpenid(), content));
+    }
 
-        bountyMapper.insertBounty(b);
-        // 冻结奖励积分（PRD 7.7.2 第 2 条），可用积分不足时失败并回滚
-        pointsService.changeWithFrozen(memberId, ICraftPointsService.BIZ_BOUNTY_FREEZE, b.getBountyNo(), -b.getReward(), b.getReward(),
-                "发布悬赏冻结 · " + b.getTitle(), "", null);
-        notifyBounty(memberId, b, "悬赏已提交", "已冻结 " + b.getReward() + " 积分，门店审核通过后在大厅展示");
-        return bountyMapper.selectBountyById(b.getBountyId());
+    private int overdueReclaimHours()
+    {
+        String val = ruleService.getOptional("craft.bounty.overdueReclaimHours");
+        try { return val.isEmpty() ? 24 : Math.max(1, Integer.parseInt(val)); }
+        catch (NumberFormatException e) { return 24; }
     }
 
     @Override
@@ -162,7 +245,13 @@ public class CraftBountyServiceImpl implements ICraftBountyService
             result.put("deposits", bountyMapper.selectDeposits(bountyId));
             result.put("appeals", bountyMapper.selectAppealsByBounty(bountyId));
             result.put("reviews", bountyMapper.selectReviews(bountyId));
+            result.put("comments", bountyMapper.selectComments(bountyId));
         }
+        int reclaimHours = overdueReclaimHours();
+        result.put("overdueReclaimHours", reclaimHours);
+        boolean canReclaim = isPublisher && CraftBounty.MAKING.equals(b.getStatus()) && b.getDeadline() != null
+                && System.currentTimeMillis() >= b.getDeadline().getTime() + reclaimHours * 3_600_000L;
+        result.put("canReclaim", canReclaim);
         return result;
     }
 

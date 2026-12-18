@@ -33,6 +33,12 @@ public interface CraftTableMapper
     CraftTableBooking selectBookingForUpdate(Long bookingId);
     List<CraftTableBooking> selectBookingList(CraftTableBooking booking);
     int updateBookingStatus(@Param("bookingId") Long bookingId, @Param("fromStatus") String fromStatus, @Param("status") String status, @Param("updateBy") String updateBy);
+    int confirmIntentBooking(@Param("bookingId") Long bookingId, @Param("technicianId") Long technicianId, @Param("updateBy") String updateBy);
+    int checkInNailBooking(@Param("bookingId") Long bookingId, @Param("seatId") Long seatId, @Param("technicianId") Long technicianId, @Param("fromStatus") String fromStatus, @Param("updateBy") String updateBy);
+    int countNailSlotBookings(@Param("startTime") Date startTime, @Param("endTime") Date endTime);
+    int countTechnicianBookingConflict(@Param("technicianId") Long technicianId, @Param("startTime") Date startTime, @Param("endTime") Date endTime, @Param("excludeBookingId") Long excludeBookingId);
+    List<Long> selectBookedTechnicianIds(@Param("startTime") Date startTime, @Param("endTime") Date endTime);
+    int countEnabledNailSeats();
     int updateBookingTime(@Param("bookingId") Long bookingId, @Param("startTime") Date startTime, @Param("endTime") Date endTime, @Param("updateBy") String updateBy);
     int occupySeat(Long seatId);
     int updateSeatReservationStatus(Long seatId);

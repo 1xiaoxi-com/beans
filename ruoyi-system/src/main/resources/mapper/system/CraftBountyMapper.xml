@@ -107,6 +107,14 @@
       refund_points=#{refundPoints},finish_type=#{finishType},finish_time=#{finishTime},close_reason=#{closeReason},update_time=#{updateTime}
     where bounty_id=#{bountyId}
   </update>
+  <update id="resubmitBounty" parameterType="com.ruoyi.system.domain.CraftBounty">
+    update craft_bounty set title=#{title},requirement=#{requirement},images=#{images},difficulty=#{difficulty},bead_size=#{beadSize},
+      finished_size=#{finishedSize},product_form=#{productForm},reward=#{reward},service_rate=#{serviceRate},deadline=#{deadline},
+      material_mode=#{materialMode},take_mode=#{takeMode},status='REVIEWING',security_result=#{securityResult},
+      review_by=null,review_time=null,reject_reason=null,refund_points=0,finish_time=null,close_reason=null,overdue_remind_deadline=null,
+      update_time=#{updateTime}
+    where bounty_id=#{bountyId} and status='REJECTED'
+  </update>
   <select id="selectExpiredIds" resultType="long">select bounty_id from craft_bounty where status in ('REVIEWING','OPEN') and deadline&lt;=#{now}</select>
   <select id="selectAutoConfirmIds" resultType="long">select bounty_id from craft_bounty where status='ACCEPTING' and deposit_time&lt;=#{before}</select>
   <!-- 制作超期提醒（PRD 7.7.4）：overdue_remind_deadline 记录已经提醒过的截止时间，延期后截止时间变了会重新提醒 -->
@@ -183,5 +191,16 @@
   <select id="selectReviews" resultType="com.ruoyi.system.domain.CraftBountyReview">
     select review_id as reviewId,bounty_id as bountyId,reviewer_id as reviewerId,reviewee_id as revieweeId,reviewer_role as reviewerRole,stars,tags,create_time as createTime
     from craft_bounty_review where bounty_id=#{bountyId} order by review_id
+  </select>
+
+  <insert id="insertComment" parameterType="com.ruoyi.system.domain.CraftBountyComment" useGeneratedKeys="true" keyProperty="commentId">
+    insert into craft_bounty_comment(bounty_id,member_id,role,content,images,create_time)
+    values(#{bountyId},#{memberId},#{role},#{content},#{images},#{createTime})
+  </insert>
+  <select id="selectComments" resultType="com.ruoyi.system.domain.CraftBountyComment">
+    select c.comment_id as commentId,c.bounty_id as bountyId,c.member_id as memberId,
+      m.nickname as memberNickname,m.avatar as memberAvatar,c.role,c.content,c.images,c.create_time as createTime
+    from craft_bounty_comment c join craft_member m on m.member_id=c.member_id
+    where c.bounty_id=#{bountyId} order by c.comment_id
   </select>
 </mapper>

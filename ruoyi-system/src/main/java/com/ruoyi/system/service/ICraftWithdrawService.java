@@ -15,6 +15,9 @@ public interface ICraftWithdrawService
     /** 会员申请提现，固定为当前全部可提现金额，并冻结该金额 */
     CraftWithdraw apply(Long memberId);
 
+    /** 会员撤回待审核的提现申请，解冻本金 */
+    void cancel(Long memberId, Long withdrawId);
+
     /** 审核通过：结算余额、扣回赠送积分、按订单生成退款明细 */
     void approve(Long withdrawId, String operator);
 

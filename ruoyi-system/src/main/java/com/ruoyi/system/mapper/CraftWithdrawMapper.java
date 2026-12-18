@@ -16,6 +16,7 @@ public interface CraftWithdrawMapper
     int countOpenByMember(Long memberId);
     int updateApproved(CraftWithdraw withdraw);
     int updateRejected(@Param("withdrawId") Long withdrawId, @Param("reviewBy") String reviewBy, @Param("reviewTime") Date reviewTime, @Param("reason") String reason);
+    int updateCancelled(@Param("withdrawId") Long withdrawId, @Param("completeTime") Date completeTime);
     int updateCompleted(@Param("withdrawId") Long withdrawId, @Param("completeTime") Date completeTime);
 
     int insertItem(CraftWithdrawItem item);

@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.domain.CraftMember;
+import com.ruoyi.system.domain.CraftNailTechnician;
 import com.ruoyi.system.domain.CraftTableArea;
 import com.ruoyi.system.domain.CraftTableBooking;
 import com.ruoyi.system.domain.CraftTableFloor;
@@ -17,6 +18,7 @@ import com.ruoyi.system.domain.CraftTableOpenRequest;
 import com.ruoyi.system.domain.CraftTableSeat;
 import com.ruoyi.system.domain.CraftTableSession;
 import com.ruoyi.system.mapper.CraftMemberMapper;
+import com.ruoyi.system.mapper.CraftNailTechnicianMapper;
 import com.ruoyi.system.mapper.CraftTableMapper;
 import com.ruoyi.system.service.ICraftTableService;
 
@@ -36,6 +38,9 @@ public class CraftTableServiceImpl implements ICraftTableService
 
     @Autowired
     private CraftMemberMapper memberMapper;
+
+    @Autowired
+    private CraftNailTechnicianMapper technicianMapper;
 
     @Override public List<CraftTableSeat> selectSeatList(CraftTableSeat seat) { return tableMapper.selectSeatList(seat); }
     @Override public List<CraftTableFloor> selectLayout() { return tableMapper.selectLayout(); }
@@ -211,16 +216,33 @@ public class CraftTableServiceImpl implements ICraftTableService
         if (seat == null) throw new ServiceException("台位不存在");
         if (!Boolean.TRUE.equals(seat.getEnabled())) throw new ServiceException(unusableSeatMessage(seat, "开台"));
         CraftTableBooking booking = null;
+        boolean nailIntentCheckIn = false;
         if (request.getBookingId() != null)
         {
             booking = tableMapper.selectBookingForUpdate(request.getBookingId());
-            Date now = new Date();
-            if (booking == null || !request.getSeatId().equals(booking.getSeatId()) || !STATUS_RESERVED.equals(booking.getStatus())
-                    || booking.getStartTime().after(now) || !booking.getEndTime().after(now)) throw new ServiceException("预约无效、未到时间或已过期");
+            if (booking == null) throw new ServiceException("预约不存在");
+            if ("NAIL".equals(booking.getBizType()) && ("INTENT".equals(booking.getStatus()) || "CONFIRMED".equals(booking.getStatus())))
+            {
+                if (!"NAIL".equals(seat.getBizType())) throw new ServiceException("美甲预约只能选择美甲工位开台");
+                if (!STATUS_FREE.equals(seat.getStatus())) throw new ServiceException("所选美甲工位当前不可用");
+                nailIntentCheckIn = true;
+            }
+            else
+            {
+                Date now = new Date();
+                if (!request.getSeatId().equals(booking.getSeatId()) || !STATUS_RESERVED.equals(booking.getStatus())
+                        || booking.getStartTime().after(now) || !booking.getEndTime().after(now)) throw new ServiceException("预约无效、未到时间或已过期");
+            }
         }
         else if (!STATUS_FREE.equals(seat.getStatus()))
         {
             throw new ServiceException("该台位已有预约或正在使用中");
+        }
+        Long technicianId = request.getTechnicianId() != null ? request.getTechnicianId() : (booking == null ? null : booking.getTechnicianId());
+        if (technicianId != null)
+        {
+            CraftNailTechnician tech = technicianMapper.selectTechnicianById(technicianId);
+            if (tech == null || !Boolean.TRUE.equals(tech.getEnabled())) throw new ServiceException("所选美甲师不存在或已停用");
         }
         Long memberId = request.getMemberId();
         if (request.getMemberId() != null)
@@ -241,6 +263,7 @@ public class CraftTableServiceImpl implements ICraftTableService
         session.setSeatId(request.getSeatId());
         session.setBookingId(request.getBookingId());
         session.setMemberId(memberId);
+        session.setTechnicianId(technicianId);
         session.setCustomerName(booking == null ? request.getCustomerName() : booking.getCustomerName());
         session.setPhone(booking == null ? request.getPhone() : booking.getPhone());
         session.setOpenTime(new Date());
@@ -249,7 +272,13 @@ public class CraftTableServiceImpl implements ICraftTableService
         session.setStatus("OPEN");
         session.setCreateBy(username);
         tableMapper.insertSession(session);
-        if (booking != null && tableMapper.updateBookingStatus(booking.getBookingId(), STATUS_RESERVED, "CHECKED_IN", username) != 1) throw new ServiceException("预约状态已变化");
+        if (booking != null)
+        {
+            int updated = nailIntentCheckIn
+                    ? tableMapper.checkInNailBooking(booking.getBookingId(), request.getSeatId(), technicianId, booking.getStatus(), username)
+                    : tableMapper.updateBookingStatus(booking.getBookingId(), STATUS_RESERVED, "CHECKED_IN", username);
+            if (updated != 1) throw new ServiceException("预约状态已变化");
+        }
         return session;
     }
 
@@ -322,7 +351,8 @@ public class CraftTableServiceImpl implements ICraftTableService
             CraftTableBooking booking = tableMapper.selectBookingForUpdate(session.getBookingId());
             if (booking != null && "CHECKED_IN".equals(booking.getStatus()))
             {
-                String targetStatus = booking.getEndTime() != null && booking.getEndTime().after(new Date()) ? STATUS_RESERVED : "EXPIRED";
+                String restored = "NAIL".equals(booking.getBizType()) ? "CONFIRMED" : STATUS_RESERVED;
+                String targetStatus = booking.getEndTime() != null && booking.getEndTime().after(new Date()) ? restored : "EXPIRED";
                 tableMapper.updateBookingStatus(booking.getBookingId(), "CHECKED_IN", targetStatus, username);
             }
         }

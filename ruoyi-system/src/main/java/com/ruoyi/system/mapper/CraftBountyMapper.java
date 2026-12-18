@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Param;
 import com.ruoyi.system.domain.CraftBounty;
 import com.ruoyi.system.domain.CraftBountyAppeal;
 import com.ruoyi.system.domain.CraftBountyApply;
+import com.ruoyi.system.domain.CraftBountyComment;
 import com.ruoyi.system.domain.CraftBountyDeposit;
 import com.ruoyi.system.domain.CraftBountyEvidence;
 import com.ruoyi.system.domain.CraftBountyProgress;
@@ -26,6 +27,8 @@ public interface CraftBountyMapper
     /** 状态迁移：只有当前状态匹配才更新，保证并发下只有一个请求成功 */
     int updateStatus(@Param("bountyId") Long bountyId, @Param("from") String from, @Param("to") String to);
     int updateBounty(CraftBounty bounty);
+    /** 驳回后编辑重提：覆盖内容字段并将状态从 REJECTED 重置为 REVIEWING */
+    int resubmitBounty(CraftBounty bounty);
     List<Long> selectExpiredIds(Date now);
     List<Long> selectAutoConfirmIds(Date before);
 
@@ -59,4 +62,7 @@ public interface CraftBountyMapper
 
     int insertReview(CraftBountyReview review);
     List<CraftBountyReview> selectReviews(Long bountyId);
+
+    int insertComment(CraftBountyComment comment);
+    List<CraftBountyComment> selectComments(Long bountyId);
 }

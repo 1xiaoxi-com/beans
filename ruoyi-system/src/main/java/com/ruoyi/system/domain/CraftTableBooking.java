@@ -10,6 +10,10 @@ public class CraftTableBooking extends BaseEntity
     private Long bookingId;
     private Long seatId;
     private Long memberId;
+    private Long technicianId;
+    private String technicianName;
+    private Long packageId;
+    private String serviceName;
     private String memberNo;
     private String memberNickname;
     /** 业务类型（BEAD 拼豆 / NAIL 美甲）；美甲为意向预约，不占台位 */
@@ -34,6 +38,14 @@ public class CraftTableBooking extends BaseEntity
     public void setSeatId(Long seatId) { this.seatId = seatId; }
     public Long getMemberId() { return memberId; }
     public void setMemberId(Long memberId) { this.memberId = memberId; }
+    public Long getTechnicianId() { return technicianId; }
+    public void setTechnicianId(Long technicianId) { this.technicianId = technicianId; }
+    public String getTechnicianName() { return technicianName; }
+    public void setTechnicianName(String technicianName) { this.technicianName = technicianName; }
+    public Long getPackageId() { return packageId; }
+    public void setPackageId(Long packageId) { this.packageId = packageId; }
+    public String getServiceName() { return serviceName; }
+    public void setServiceName(String serviceName) { this.serviceName = serviceName; }
     public String getMemberNo() { return memberNo; }
     public void setMemberNo(String memberNo) { this.memberNo = memberNo; }
     public String getMemberNickname() { return memberNickname; }

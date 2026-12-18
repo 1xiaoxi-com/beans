@@ -77,15 +77,40 @@ public class CraftWithdrawServiceImpl implements ICraftWithdrawService
     public Map<String, Object> preview(Long memberId)
     {
         CraftBalanceAccount account = balanceService.getAccount(memberId);
+        BigDecimal withdrawable = balanceService.withdrawable(account);
+        int estimatedClawedPoints = estimateClawedPoints(memberId, withdrawable);
+        int currentPoints = pointsService.getAccount(memberId).getAvailable();
         Map<String, Object> result = new HashMap<>();
         result.put("principal", account.getPrincipal());
         result.put("giftUsed", account.getGiftUsed());
         result.put("rebateDebt", rebateDebt(account));
         result.put("giftForfeit", account.getGift());
-        result.put("withdrawable", balanceService.withdrawable(account));
+        result.put("withdrawable", withdrawable);
         result.put("frozen", account.getWithdrawFrozen());
         result.put("pending", withdrawMapper.countOpenByMember(memberId) > 0);
+        result.put("estimatedClawedPoints", estimatedClawedPoints);
+        result.put("currentPoints", currentPoints);
+        result.put("pointsAfterWithdraw", currentPoints - estimatedClawedPoints);
         return result;
+    }
+
+    private int estimateClawedPoints(Long memberId, BigDecimal amount)
+    {
+        if (amount == null || amount.signum() <= 0) return 0;
+        BigDecimal remaining = amount;
+        int clawedTotal = 0;
+        for (CraftRechargeOrder order : rechargeMapper.selectRefundableOrders(memberId))
+        {
+            if (remaining.signum() <= 0) break;
+            BigDecimal share = remaining.min(order.getAmount().subtract(order.getRefundedAmount()));
+            if (share.signum() <= 0) continue;
+            int points = order.getGiftPoints() == null || order.getGiftPoints() <= 0 ? 0
+                    : BigDecimal.valueOf(order.getGiftPoints()).multiply(share).divide(order.getAmount(), 0, RoundingMode.CEILING).intValue();
+            points = Math.min(points, order.getGiftPoints() - order.getClawedPoints());
+            clawedTotal += points;
+            remaining = remaining.subtract(share);
+        }
+        return clawedTotal;
     }
 
     @Override
@@ -114,6 +139,20 @@ public class CraftWithdrawServiceImpl implements ICraftWithdrawService
         // 审核期间冻结申请金额，冻结的本金不能消费
         balanceService.changeFrozen(memberId, amount);
         return withdrawMapper.selectWithdrawById(withdraw.getWithdrawId());
+    }
+
+    @Override
+    @Transactional
+    public void cancel(Long memberId, Long withdrawId)
+    {
+        if (withdrawId == null) throw new ServiceException("提现申请不存在");
+        CraftWithdraw withdraw = withdrawMapper.selectWithdrawForUpdate(withdrawId);
+        if (withdraw == null || !memberId.equals(withdraw.getMemberId())) throw new ServiceException("提现申请不存在");
+        if (withdrawMapper.updateCancelled(withdrawId, new Date()) != 1) throw new ServiceException("仅待审核的提现申请可以撤回");
+        balanceService.changeFrozen(memberId, withdraw.getAmount().negate());
+        String amtText = withdraw.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString();
+        messageService.notify(memberId, CraftMessage.BALANCE, "已撤回提现申请",
+                "提现申请 " + withdraw.getWithdrawNo() + "（¥" + amtText + "）已撤回，冻结本金已解冻可正常使用", "/pages/withdraw/withdraw");
     }
 
     @Override

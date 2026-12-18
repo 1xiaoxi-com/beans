@@ -20,6 +20,8 @@ public interface CraftRechargeMapper
     List<CraftRechargeOrder> selectOrderList(CraftRechargeOrder order);
     /** 提现分摊：会员已支付且未退完的订单，按支付时间从新到旧，加行锁 */
     List<CraftRechargeOrder> selectRefundableOrdersForUpdate(Long memberId);
+    /** 提现预览只读查询，不加锁 */
+    List<CraftRechargeOrder> selectRefundableOrders(Long memberId);
     int insertOrder(CraftRechargeOrder order);
     CraftRechargeOrder selectOrderByNo(String orderNo);
     /** 支付回调、补单、关单都先锁订单行，保证同一订单只入账一次 */

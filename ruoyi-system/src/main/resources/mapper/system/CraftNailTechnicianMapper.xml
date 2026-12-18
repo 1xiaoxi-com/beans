@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftNailTechnicianMapper">
+  <resultMap id="TechnicianResult" type="com.ruoyi.system.domain.CraftNailTechnician">
+    <id property="technicianId" column="technician_id"/>
+    <result property="name" column="name"/>
+    <result property="avatar" column="avatar"/>
+    <result property="title" column="title"/>
+    <result property="specialty" column="specialty"/>
+    <result property="phone" column="phone"/>
+    <result property="sortOrder" column="sort_order"/>
+    <result property="enabled" column="enabled"/>
+    <result property="delFlag" column="del_flag"/>
+    <result property="createBy" column="create_by"/>
+    <result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/>
+    <result property="updateTime" column="update_time"/>
+    <result property="remark" column="remark"/>
+  </resultMap>
+
+  <select id="selectTechnicianList" parameterType="com.ruoyi.system.domain.CraftNailTechnician" resultMap="TechnicianResult">
+    select * from craft_nail_technician
+    <where>
+      and del_flag='0'
+      <if test="name != null and name != ''">and name like concat('%',#{name},'%')</if>
+      <if test="enabled != null">and enabled=#{enabled}</if>
+    </where>
+    order by sort_order asc, technician_id asc
+  </select>
+
+  <select id="selectEnabledTechnicians" resultMap="TechnicianResult">
+    select * from craft_nail_technician where del_flag='0' and enabled=1 order by sort_order asc, technician_id asc
+  </select>
+
+  <select id="selectTechnicianById" resultMap="TechnicianResult">
+    select * from craft_nail_technician where technician_id=#{technicianId} and del_flag='0'
+  </select>
+
+  <select id="selectTechnicianForUpdate" resultMap="TechnicianResult">
+    select * from craft_nail_technician where technician_id=#{technicianId} and del_flag='0' for update
+  </select>
+
+  <insert id="insertTechnician" parameterType="com.ruoyi.system.domain.CraftNailTechnician" useGeneratedKeys="true" keyProperty="technicianId">
+    insert into craft_nail_technician(name,avatar,title,specialty,phone,sort_order,enabled,del_flag,create_by,create_time,remark)
+    values(#{name},coalesce(#{avatar},''),coalesce(#{title},''),coalesce(#{specialty},''),coalesce(#{phone},''),coalesce(#{sortOrder},0),coalesce(#{enabled},1),'0',#{createBy},sysdate(),coalesce(#{remark},''))
+  </insert>
+
+  <update id="updateTechnician" parameterType="com.ruoyi.system.domain.CraftNailTechnician">
+    update craft_nail_technician
+    set name=#{name},avatar=coalesce(#{avatar},''),title=coalesce(#{title},''),specialty=coalesce(#{specialty},''),phone=coalesce(#{phone},''),
+        sort_order=coalesce(#{sortOrder},0),enabled=coalesce(#{enabled},1),remark=coalesce(#{remark},''),update_by=#{updateBy},update_time=sysdate()
+    where technician_id=#{technicianId} and del_flag='0'
+  </update>
+
+  <update id="softDeleteTechnician">
+    update craft_nail_technician set del_flag='1',update_by=#{updateBy},update_time=sysdate() where technician_id=#{technicianId} and del_flag='0'
+  </update>
+</mapper>

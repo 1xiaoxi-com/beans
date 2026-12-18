@@ -82,11 +82,15 @@ public class CraftTableController extends BaseController
     @PostMapping("/booking/{bookingId}/cancel")
     public AjaxResult cancel(@PathVariable Long bookingId) { tableService.cancelBooking(bookingId, getUsername()); return success(); }
 
-    /** 美甲意向预约：电话确认后标记已确认（PRD 7.10） */
+    /** 美甲意向预约：电话确认后标记已确认，可同时指定/改派美甲师（PRD 7.10） */
     @PreAuthorize("@ss.hasPermi('craft:table:edit')")
     @Log(title = "美甲预约确认", businessType = BusinessType.UPDATE)
     @PostMapping("/booking/{bookingId}/confirm")
-    public AjaxResult confirmIntent(@PathVariable Long bookingId) { bookingService.confirmIntent(bookingId, getUsername()); return success(); }
+    public AjaxResult confirmIntent(@PathVariable Long bookingId, @RequestBody(required = false) Map<String, Long> body)
+    {
+        bookingService.confirmIntent(bookingId, body == null ? null : body.get("technicianId"), getUsername());
+        return success();
+    }
 
     @PreAuthorize("@ss.hasPermi('craft:table:edit')")
     @Log(title = "美甲预约取消", businessType = BusinessType.UPDATE)

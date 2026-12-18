@@ -150,7 +150,33 @@ public class AppBountyController extends BaseController
     @PostMapping
     public AjaxResult publish(@RequestBody Map<String, String> body)
     {
-        if (!"true".equals(body.get("agreed"))) throw new ServiceException("请先阅读并同意《悬赏规则》");
+        return success(Map.of("id", bountyService.publish(me(), parseDraft(body)).getBountyId()));
+    }
+
+    /** 驳回后修改并重新提交审核 */
+    @RateLimiter(key = "app_bounty_publish:", time = 60, count = 5, limitType = LimitType.IP)
+    @PostMapping("/{id}/resubmit")
+    public AjaxResult resubmit(@PathVariable Long id, @RequestBody Map<String, String> body)
+    {
+        return success(Map.of("id", bountyService.resubmit(me(), id, parseDraft(body)).getBountyId()));
+    }
+
+    /** 制作超期超过宽限期：发布人一键收回解约退分 */
+    @PostMapping("/{id}/reclaim")
+    public AjaxResult reclaim(@PathVariable Long id) { bountyService.reclaimOverdue(me(), id); return success(); }
+
+    /** 悬赏双方站内留言板（仅发布人/接单人） */
+    @RateLimiter(key = "app_bounty_comment:", time = 60, count = 20, limitType = LimitType.IP)
+    @PostMapping("/{id}/comment")
+    public AjaxResult comment(@PathVariable Long id, @RequestBody Map<String, String> body)
+    {
+        bountyService.addComment(me(), id, body == null ? null : body.get("content"), body == null ? null : body.get("images"));
+        return success();
+    }
+
+    private CraftBounty parseDraft(Map<String, String> body)
+    {
+        if (body == null || !"true".equals(body.get("agreed"))) throw new ServiceException("请先阅读并同意《悬赏规则》");
         CraftBounty draft = new CraftBounty();
         draft.setTitle(body.get("title"));
         draft.setRequirement(body.get("requirement"));
@@ -163,7 +189,7 @@ public class AppBountyController extends BaseController
         draft.setDeadline(parseDate(body.get("deadline")));
         draft.setMaterialMode(body.get("materialMode"));
         draft.setTakeMode(body.get("takeMode"));
-        return success(Map.of("id", bountyService.publish(me(), draft).getBountyId()));
+        return draft;
     }
 
     @PostMapping("/{id}/cancel") public AjaxResult cancel(@PathVariable Long id) { bountyService.cancel(me(), id); return success(); }

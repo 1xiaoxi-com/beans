@@ -57,6 +57,9 @@
   <select id="selectRefundableOrdersForUpdate" resultMap="OrderResult">
     select * from craft_recharge_order where member_id=#{memberId} and status='PAID' and refunded_amount&lt;amount order by pay_time desc, order_id desc for update
   </select>
+  <select id="selectRefundableOrders" resultMap="OrderResult">
+    select * from craft_recharge_order where member_id=#{memberId} and status='PAID' and refunded_amount&lt;amount order by pay_time desc, order_id desc
+  </select>
   <insert id="insertOrder" parameterType="com.ruoyi.system.domain.CraftRechargeOrder" useGeneratedKeys="true" keyProperty="orderId">
     insert into craft_recharge_order(order_no,member_id,package_id,amount,gift_amount,gift_points,status,create_time,update_time)
     values(#{orderNo},#{memberId},#{packageId},#{amount},#{giftAmount},#{giftPoints},'PENDING',#{createTime},#{createTime})

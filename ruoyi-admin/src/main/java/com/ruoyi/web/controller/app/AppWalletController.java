@@ -103,6 +103,14 @@ public class AppWalletController extends BaseController
     @PostMapping("/withdraw")
     public AjaxResult withdraw() { return success(toItem(withdrawService.apply(AppMemberContextHolder.getMemberId()))); }
 
+    /** 会员撤回待审核的提现申请 */
+    @PostMapping("/withdraw/{withdrawId}/cancel")
+    public AjaxResult cancelWithdraw(@PathVariable Long withdrawId)
+    {
+        withdrawService.cancel(AppMemberContextHolder.getMemberId(), withdrawId);
+        return success();
+    }
+
     @GetMapping("/withdraw/list")
     public TableDataInfo withdrawList()
     {

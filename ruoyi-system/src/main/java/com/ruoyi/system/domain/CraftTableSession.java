@@ -11,6 +11,8 @@ public class CraftTableSession extends BaseEntity
     private Long seatId;
     private Long bookingId;
     private Long memberId;
+    private Long technicianId;
+    private String technicianName;
     private String memberNo;
     private String memberNickname;
     private Long settleId;
@@ -42,6 +44,10 @@ public class CraftTableSession extends BaseEntity
     public void setBookingId(Long bookingId) { this.bookingId = bookingId; }
     public Long getMemberId() { return memberId; }
     public void setMemberId(Long memberId) { this.memberId = memberId; }
+    public Long getTechnicianId() { return technicianId; }
+    public void setTechnicianId(Long technicianId) { this.technicianId = technicianId; }
+    public String getTechnicianName() { return technicianName; }
+    public void setTechnicianName(String technicianName) { this.technicianName = technicianName; }
     public String getMemberNo() { return memberNo; }
     public void setMemberNo(String memberNo) { this.memberNo = memberNo; }
     public String getMemberNickname() { return memberNickname; }

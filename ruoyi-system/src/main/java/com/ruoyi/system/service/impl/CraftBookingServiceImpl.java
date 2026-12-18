@@ -18,10 +18,13 @@ import org.springframework.transaction.annotation.Transactional;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.system.domain.CraftMember;
+import com.ruoyi.system.domain.CraftNailTechnician;
 import com.ruoyi.system.domain.CraftPackage;
 import com.ruoyi.system.domain.CraftTableBooking;
 import com.ruoyi.system.domain.CraftTableSeat;
 import com.ruoyi.system.mapper.CraftMemberMapper;
+import com.ruoyi.system.mapper.CraftNailTechnicianMapper;
+import com.ruoyi.system.mapper.CraftPackageMapper;
 import com.ruoyi.system.mapper.CraftTableMapper;
 import com.ruoyi.system.service.ICraftBookingService;
 import com.ruoyi.system.service.ICraftRuleService;
@@ -44,6 +47,12 @@ public class CraftBookingServiceImpl implements ICraftBookingService
     @Autowired
     private ICraftRuleService ruleService;
 
+    @Autowired
+    private CraftPackageMapper packageMapper;
+
+    @Autowired
+    private CraftNailTechnicianMapper technicianMapper;
+
     @Override
     public Map<String, Object> options(String date)
     {
@@ -61,6 +70,7 @@ public class CraftBookingServiceImpl implements ICraftBookingService
         }
         List<Map<String, Object>> slotList = new ArrayList<>();
         Date now = new Date();
+        int nailMaxPerSlot = nailMaxPerSlot();
         for (String slot : slots())
         {
             Date[] range = range(day, slot);
@@ -68,21 +78,49 @@ public class CraftBookingServiceImpl implements ICraftBookingService
             item.put("slot", slot);
             boolean past = !range[0].after(now);
             item.put("past", past);
-            // 美甲意向不占台位，只要时段没过就能登记；拼豆显示剩余台位数
             item.put("beadLeft", past ? 0 : freeBeadSeats(range[0], range[1]).size());
+            int nailUsed = past ? nailMaxPerSlot : tableMapper.countNailSlotBookings(range[0], range[1]);
+            item.put("nailLeft", Math.max(0, nailMaxPerSlot - nailUsed));
+            item.put("bookedTechnicianIds", past ? List.of() : tableMapper.selectBookedTechnicianIds(range[0], range[1]));
             slotList.add(item);
+        }
+        List<Map<String, Object>> nailPackages = new ArrayList<>();
+        for (CraftPackage p : packageMapper.selectActivePackages())
+        {
+            if (!CraftPackage.BIZ_NAIL.equals(p.getBizType())) continue;
+            Map<String, Object> pm = new HashMap<>();
+            pm.put("id", p.getPackageId());
+            pm.put("name", p.getPackageName());
+            pm.put("storedPrice", p.getStoredPrice());
+            pm.put("platformPrice", p.getPlatformPrice());
+            nailPackages.add(pm);
+        }
+        List<Map<String, Object>> technicians = new ArrayList<>();
+        for (CraftNailTechnician t : technicianMapper.selectEnabledTechnicians())
+        {
+            Map<String, Object> tm = new HashMap<>();
+            tm.put("id", t.getTechnicianId());
+            tm.put("name", t.getName());
+            tm.put("title", t.getTitle());
+            tm.put("specialty", t.getSpecialty());
+            tm.put("avatar", t.getAvatar());
+            technicians.add(tm);
         }
         Map<String, Object> result = new HashMap<>();
         result.put("days", dayList);
         result.put("date", day.toString());
         result.put("slots", slotList);
         result.put("maxPeople", ruleService.getInt("craft.booking.maxPeople"));
+        result.put("nailMaxPerSlot", nailMaxPerSlot);
+        result.put("nailSeatsCount", tableMapper.countEnabledNailSeats());
+        result.put("nailPackages", nailPackages);
+        result.put("technicians", technicians);
         return result;
     }
 
     @Override
     @Transactional
-    public Map<String, Object> book(Long memberId, String bizType, String date, String slot, Integer people)
+    public Map<String, Object> book(Long memberId, String bizType, String date, String slot, Integer people, Long packageId, Long technicianId, String remark)
     {
         CraftMember member = memberMapper.selectMemberById(memberId);
         if (member == null || CraftMember.STATUS_DISABLED.equals(member.getStatus())) throw new ServiceException("会员不存在或已停用");
@@ -104,11 +142,40 @@ public class CraftBookingServiceImpl implements ICraftBookingService
 
         String groupNo = "R" + DateUtils.dateTimeNow(DateUtils.YYYYMMDDHHMMSS) + String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
         String name = member.getNickname() == null || member.getNickname().isBlank() ? "微信用户" : member.getNickname();
+        String note = remark == null ? null : remark.trim();
+        if (note != null && note.length() > 200) note = note.substring(0, 200);
+        if (note != null && note.isEmpty()) note = null;
+
         List<String> seatNames = new ArrayList<>();
+        String serviceName = null;
+        String technicianName = null;
         if (nail)
         {
-            // 美甲只登记意向时间，不占台位，由门店电话确认
-            insert(null, memberId, CraftPackage.BIZ_NAIL, groupNo, name, member.getPhone(), range, INTENT);
+            int nailMax = nailMaxPerSlot();
+            if (tableMapper.countNailSlotBookings(range[0], range[1]) >= nailMax)
+            {
+                throw new ServiceException("该时段美甲名额已约满，请换个时段");
+            }
+            if (packageId != null)
+            {
+                CraftPackage pkg = packageMapper.selectPackageById(packageId);
+                if (pkg == null || !"0".equals(pkg.getStatus()) || !CraftPackage.BIZ_NAIL.equals(pkg.getBizType()))
+                {
+                    throw new ServiceException("所选美甲项目不存在或已下架");
+                }
+                serviceName = pkg.getPackageName();
+            }
+            if (technicianId != null)
+            {
+                CraftNailTechnician tech = technicianMapper.selectTechnicianForUpdate(technicianId);
+                if (tech == null || !Boolean.TRUE.equals(tech.getEnabled())) throw new ServiceException("所选美甲师当前不可预约");
+                if (tableMapper.countTechnicianBookingConflict(technicianId, range[0], range[1], null) > 0)
+                {
+                    throw new ServiceException("美甲师「" + tech.getName() + "」在该时段已被预约，请更换美甲师或时段");
+                }
+                technicianName = tech.getName();
+            }
+            insert(null, memberId, CraftPackage.BIZ_NAIL, groupNo, name, member.getPhone(), range, INTENT, technicianId, packageId, serviceName, note);
         }
         else
         {
@@ -119,7 +186,7 @@ public class CraftBookingServiceImpl implements ICraftBookingService
                 CraftTableSeat seat = tableMapper.selectSeatForUpdate(candidate.getSeatId());
                 if (seat == null || !Boolean.TRUE.equals(seat.getEnabled())) continue;
                 if (tableMapper.countBookingConflict(seat.getSeatId(), range[0], range[1], null) > 0) continue;
-                insert(seat.getSeatId(), memberId, CraftPackage.BIZ_BEAD, groupNo, name, member.getPhone(), range, RESERVED);
+                insert(seat.getSeatId(), memberId, CraftPackage.BIZ_BEAD, groupNo, name, member.getPhone(), range, RESERVED, null, null, null, note);
                 tableMapper.updateSeatReservationStatus(seat.getSeatId());
                 seatNames.add(seat.getSeatName());
             }
@@ -131,6 +198,9 @@ public class CraftBookingServiceImpl implements ICraftBookingService
         result.put("startTime", range[0]);
         result.put("endTime", range[1]);
         result.put("seats", seatNames);
+        result.put("serviceName", serviceName);
+        result.put("technicianName", technicianName);
+        result.put("remark", note);
         result.put("status", nail ? INTENT : RESERVED);
         return result;
     }
@@ -155,6 +225,9 @@ public class CraftBookingServiceImpl implements ICraftBookingService
                 g.put("startTime", b.getStartTime());
                 g.put("endTime", b.getEndTime());
                 g.put("status", b.getStatus());
+                g.put("serviceName", b.getServiceName());
+                g.put("technicianName", b.getTechnicianName());
+                g.put("remark", b.getRemark());
                 g.put("seats", new ArrayList<String>());
                 g.put("cancellable", false);
                 groups.put(key, g);
@@ -195,9 +268,21 @@ public class CraftBookingServiceImpl implements ICraftBookingService
 
     @Override
     @Transactional
-    public void confirmIntent(Long bookingId, String operator)
+    public void confirmIntent(Long bookingId, Long technicianId, String operator)
     {
-        if (bookingId == null || tableMapper.updateBookingStatus(bookingId, INTENT, CONFIRMED, operator) != 1) throw new ServiceException("该预约不是待确认的美甲意向");
+        CraftTableBooking booking = bookingId == null ? null : tableMapper.selectBookingForUpdate(bookingId);
+        if (booking == null || !INTENT.equals(booking.getStatus())) throw new ServiceException("该预约不是待确认的美甲意向");
+        Long assignedTech = technicianId != null ? technicianId : booking.getTechnicianId();
+        if (assignedTech != null)
+        {
+            CraftNailTechnician tech = technicianMapper.selectTechnicianForUpdate(assignedTech);
+            if (tech == null || !Boolean.TRUE.equals(tech.getEnabled())) throw new ServiceException("所选美甲师不存在或已停用");
+            if (tableMapper.countTechnicianBookingConflict(assignedTech, booking.getStartTime(), booking.getEndTime(), bookingId) > 0)
+            {
+                throw new ServiceException("美甲师「" + tech.getName() + "」在该时段已有其他预约");
+            }
+        }
+        if (tableMapper.confirmIntentBooking(bookingId, technicianId, operator) != 1) throw new ServiceException("该预约不是待确认的美甲意向");
     }
 
     @Override
@@ -245,11 +330,15 @@ public class CraftBookingServiceImpl implements ICraftBookingService
         return list;
     }
 
-    private void insert(Long seatId, Long memberId, String bizType, String groupNo, String name, String phone, Date[] range, String status)
+    private void insert(Long seatId, Long memberId, String bizType, String groupNo, String name, String phone, Date[] range, String status,
+            Long technicianId, Long packageId, String serviceName, String remark)
     {
         CraftTableBooking booking = new CraftTableBooking();
         booking.setSeatId(seatId);
         booking.setMemberId(memberId);
+        booking.setTechnicianId(technicianId);
+        booking.setPackageId(packageId);
+        booking.setServiceName(serviceName);
         booking.setBizType(bizType);
         booking.setGroupNo(groupNo);
         booking.setSource(SOURCE);
@@ -258,8 +347,16 @@ public class CraftBookingServiceImpl implements ICraftBookingService
         booking.setStartTime(range[0]);
         booking.setEndTime(range[1]);
         booking.setStatus(status);
+        booking.setRemark(remark);
         booking.setCreateBy("member");
         tableMapper.insertBooking(booking);
+    }
+
+    private int nailMaxPerSlot()
+    {
+        String val = ruleService.getOptional("craft.booking.nailMaxPerSlot");
+        try { return val.isEmpty() ? 2 : Math.max(1, Integer.parseInt(val)); }
+        catch (NumberFormatException e) { return 2; }
     }
 
     private List<LocalDate> days()
