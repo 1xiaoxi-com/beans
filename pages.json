@@ -1,0 +1,176 @@
+{
+	"pages": [{
+		"path": "pages/login/login",
+		"style": {
+			"navigationBarTitleText": "",
+			"navigationStyle": "custom"
+		}
+	}, {
+		"path": "pages/index/index",
+		"style": {
+			"navigationBarTitleText": "首页",
+			"navigationBarBackgroundColor": "#E6F0FF",
+			"backgroundColor": "#E6F0FF",
+			"backgroundColorBottom": "#F4F6FA",
+			"enablePullDownRefresh": true
+		}
+	}, {
+		"path": "pages/booking/booking",
+		"style": {
+			"navigationBarTitleText": "预约"
+		}
+	}, {
+		"path": "pages/exchange/exchange",
+		"style": {
+			"navigationBarTitleText": "积分兑换",
+			"navigationBarBackgroundColor": "#E6F0FF",
+			"backgroundColor": "#E6F0FF",
+			"backgroundColorBottom": "#F4F6FA",
+			"enablePullDownRefresh": true
+		}
+	}, {
+		"path": "pages/bounty/bounty",
+		"style": {
+			"navigationBarTitleText": "拼豆悬赏",
+			"navigationBarBackgroundColor": "#E6F0FF",
+			"backgroundColor": "#E6F0FF",
+			"backgroundColorBottom": "#F4F6FA",
+			"enablePullDownRefresh": true
+		}
+	}, {
+		"path": "pages/code/code",
+		"style": {
+			"navigationBarTitleText": "会员码"
+		}
+	}, {
+		"path": "pages/points/points",
+		"style": {
+			"navigationBarTitleText": "我的积分"
+		}
+	}, {
+		"path": "pages/records/records",
+		"style": {
+			"navigationBarTitleText": "消费记录",
+			"enablePullDownRefresh": true
+		}
+	}, {
+		"path": "pages/packages/packages",
+		"style": {
+			"navigationBarTitleText": "到店套餐"
+		}
+	}, {
+		"path": "pages/balance/balance",
+		"style": {
+			"navigationBarTitleText": "我的余额"
+		}
+	}, {
+		"path": "pages/invite/invite",
+		"style": {
+			"navigationBarTitleText": "邀请有礼"
+		}
+	}, {
+		"path": "pages/invitees/invitees",
+		"style": {
+			"navigationBarTitleText": "我的邀请"
+		}
+	}, {
+		"path": "pages/recharge/recharge",
+		"style": {
+			"navigationBarTitleText": "充值"
+		}
+	}, {
+		"path": "pages/withdraw/withdraw",
+		"style": {
+			"navigationBarTitleText": "提现"
+		}
+	}, {
+		"path": "pages/agreement/agreement",
+		"style": {
+			"navigationBarTitleText": "协议"
+		}
+	}, {
+		"path": "pages/bounty-detail/bounty-detail",
+		"style": {
+			"navigationBarTitleText": "悬赏详情",
+			"enablePullDownRefresh": true
+		}
+	}, {
+		"path": "pages/bounty-publish/bounty-publish",
+		"style": {
+			"navigationBarTitleText": "发布悬赏"
+		}
+	}, {
+		"path": "pages/bounty-mine/bounty-mine",
+		"style": {
+			"navigationBarTitleText": "我的悬赏",
+			"enablePullDownRefresh": true
+		}
+	}, {
+		"path": "pages/rank/rank",
+		"style": {
+			"navigationBarTitleText": "悬赏排行榜",
+			"enablePullDownRefresh": true
+		}
+	}, {
+		"path": "pages/titles/titles",
+		"style": {
+			"navigationBarTitleText": "我的称号"
+		}
+	}, {
+		"path": "pages/exchange-orders/exchange-orders",
+		"style": {
+			"navigationBarTitleText": "兑换记录",
+			"enablePullDownRefresh": true
+		}
+	}, {
+		"path": "pages/messages/messages",
+		"style": {
+			"navigationBarTitleText": "消息中心",
+			"enablePullDownRefresh": true
+		}
+	}, {
+		"path": "pages/mine/mine",
+		"style": {
+			"navigationBarTitleText": "我的",
+			"navigationBarBackgroundColor": "#E6F0FF",
+			"backgroundColor": "#E6F0FF",
+			"backgroundColorBottom": "#F4F6FA"
+		}
+	}],
+	"tabBar": {
+		"color": "#8c8c8c",
+		"selectedColor": "#007aff",
+		"backgroundColor": "#ffffff",
+		"borderStyle": "black",
+		"list": [		{
+			"pagePath": "pages/index/index",
+			"text": "首页",
+			"iconPath": "static/tabbar/home.png",
+			"selectedIconPath": "static/tabbar/home-active.png"
+		}, {
+			"pagePath": "pages/exchange/exchange",
+			"text": "积分",
+			"iconPath": "static/tabbar/exchange.png",
+			"selectedIconPath": "static/tabbar/exchange-active.png"
+		}, {
+			"pagePath": "pages/bounty/bounty",
+			"text": "悬赏",
+			"iconPath": "static/tabbar/bounty.png",
+			"selectedIconPath": "static/tabbar/bounty-active.png"
+		}, {
+			"pagePath": "pages/mine/mine",
+			"text": "我的",
+			"iconPath": "static/tabbar/mine.png",
+			"selectedIconPath": "static/tabbar/mine-active.png"
+		}]
+	},
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "beanApp",
+		"navigationBarBackgroundColor": "#FFFFFF",
+		"backgroundColor": "#F4F6FA",
+		"app-plus": {
+			"background": "#efeff4"
+		}
+	}
+}

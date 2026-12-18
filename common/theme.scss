@@ -1,0 +1,140 @@
+// 小程序统一的界面变量和混入。页面样式开头写 @import '@/common/theme.scss'; 后使用。
+// 这里只放变量和 @mixin，不要写会直接输出的样式，否则每个引入的页面都会重复一份。
+
+// 主色
+$c-primary: #007AFF;
+$c-primary-light: #4DA3FF;
+$c-primary-soft: #EAF3FF;
+// Tab 页顶部的浅蓝：和 pages.json 里这几页的导航栏背景色是同一个值，要改两边一起改
+$c-header: #E6F0FF;
+
+// 底色和分隔
+$c-page: #F4F6FA;
+$c-fill: #F5F7FA;
+$c-line: #EEF1F5;
+
+// 文字：标题、正文、次要、很淡
+$c-title: #1F2329;
+$c-text: #4E5969;
+$c-sub: #86909C;
+$c-faint: #C0C6CF;
+
+// 强调色：积分和价格数字、成功、提醒、危险
+$c-accent: #FF6A3D;
+$c-success: #3EB75F;
+$c-warn: #FF9500;
+$c-danger: #FF3B30;
+// 明细里的支出数字
+$c-minus: #F56C6C;
+
+$grad-primary: linear-gradient(135deg, #4DA3FF 0%, #007AFF 100%);
+$grad-hero: linear-gradient(135deg, #5AB1FF 0%, #1E86FF 52%, #0A6BF2 100%);
+
+$radius-card: 28rpx;
+$radius-inner: 20rpx;
+$shadow-card: 0 8rpx 28rpx rgba(31, 78, 150, .06);
+$shadow-primary: 0 12rpx 28rpx rgba(0, 122, 255, .26);
+
+// 子页面的页面容器：灰底，四周留边
+@mixin page {
+	min-height: 100vh;
+	padding: 24rpx 24rpx 48rpx;
+	background: $c-page;
+	box-sizing: border-box;
+}
+
+// Tab 页的页面底色：顶部从导航栏的浅蓝过渡到灰底
+@mixin page-top-fade {
+	background: linear-gradient(180deg, $c-header 0, $c-page 480rpx, $c-page 100%);
+}
+
+// 白色卡片
+@mixin card {
+	background: #fff;
+	border-radius: $radius-card;
+	box-shadow: $shadow-card;
+}
+
+// 蓝色渐变主卡片（会员卡、积分卡）。卡片里的第一个元素放底图 <image>，样式用下面的 card-bg
+@mixin hero-card {
+	position: relative;
+	z-index: 0;
+	overflow: hidden;
+	color: #fff;
+	background: $grad-hero;
+	border-radius: 32rpx;
+	box-shadow: $shadow-primary;
+}
+
+// 铺底的图片：<image> 写在容器里的第一个，铺满容器、垫在文字下面。
+// 容器自己要有 position: relative; z-index: 0; overflow: hidden（hero-card 已经带了），这里的 z-index: -1 才不会跑到容器外面
+@mixin bg-fill {
+	position: absolute;
+	z-index: -1;
+	left: 0;
+	top: 0;
+	width: 100%;
+	height: 100%;
+}
+
+// 蓝色卡片共用的底图 /static/img/card-bg.jpg。图里有几颗拼豆是很亮的白色，白字压在上面看不清，
+// 所以调淡一半，和卡片自己的渐变叠在一起
+@mixin card-bg {
+	@include bg-fill;
+	opacity: .5;
+}
+
+// 标题前的小拼豆：一个圆环
+@mixin bead($color: $c-primary) {
+	flex-shrink: 0;
+	width: 12rpx;
+	height: 12rpx;
+	border: 8rpx solid $color;
+	border-radius: 50%;
+}
+
+@mixin ellipsis {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+// 列表为空时的占位：上面一张插图（empty-img），下面一句话。参数是上下留白
+@mixin empty-state($pad: 140rpx) {
+	padding: $pad 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 28rpx;
+	font-size: 26rpx;
+	line-height: 38rpx;
+	color: $c-sub;
+	text-align: center;
+}
+
+// 插图是透明底的 /static/img/empty.png，物体大多是白色：后面垫一个浅蓝的圆，放在白色卡片里也看得清
+@mixin empty-img {
+	width: 240rpx;
+	height: 240rpx;
+	background: radial-gradient(circle at 50% 52%, $c-primary-soft 0, $c-primary-soft 104rpx, rgba(234, 243, 255, 0) 106rpx);
+}
+
+// 主按钮和浅色按钮的配色，高度、圆角、内边距由各页自己定
+@mixin btn-primary {
+	color: #fff;
+	background: $grad-primary;
+	box-shadow: 0 10rpx 22rpx rgba(0, 122, 255, .24);
+}
+
+@mixin btn-soft {
+	color: $c-primary;
+	background: $c-primary-soft;
+}
+
+// 去掉小程序 button 的默认边距和底色，需要的内边距和背景写在引用之后。
+// button 自带的边框画在 ::after 上，要在每个按钮规则的末尾另写 &::after { border: none; }
+@mixin btn-reset {
+	margin: 0;
+	padding: 0;
+	background: none;
+}

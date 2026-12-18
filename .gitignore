@@ -1,0 +1,11 @@
+# uni-app / HBuilderX build artifacts
+unpackage/
+.hbuilderx/
+node_modules/
+
+# OS & logs
+.DS_Store
+*.log
+
+# Raw design assets (large unreferenced source images)
+设计素材/
