@@ -39,6 +39,7 @@ public class CraftSettlement extends BaseEntity
     private String payChannel;
     private BigDecimal storedAmount;
     private BigDecimal deductAmount;
+    private BigDecimal cashAmount;
     private BigDecimal deductGift;
     private BigDecimal deductRebate;
     private BigDecimal deductPrincipal;
@@ -91,6 +92,8 @@ public class CraftSettlement extends BaseEntity
     public void setStoredAmount(BigDecimal storedAmount) { this.storedAmount = storedAmount; }
     public BigDecimal getDeductAmount() { return deductAmount; }
     public void setDeductAmount(BigDecimal deductAmount) { this.deductAmount = deductAmount; }
+    public BigDecimal getCashAmount() { return cashAmount; }
+    public void setCashAmount(BigDecimal cashAmount) { this.cashAmount = cashAmount; }
     public BigDecimal getDeductGift() { return deductGift; }
     public void setDeductGift(BigDecimal deductGift) { this.deductGift = deductGift; }
     public BigDecimal getDeductRebate() { return deductRebate; }

@@ -146,14 +146,7 @@ public class CraftSettlementServiceImpl implements ICraftSettlementService
         if (member != null && session.getMemberId() == null)
         {
             if (CraftMember.STATUS_DISABLED.equals(member.getStatus())) throw new ServiceException("该会员已停用");
-            // 一台一人：会员已经在别的台位开台时，本台不能再挂到他名下，否则不付钱也能多拿一份积分。
-            // 用储值付款时放行：付款的会员要出示会员码（见下面的储值分支），谁付钱积分归谁；本台随后就结束，不会留下一人两台。
-            // 锁住会员行再查，本台的开台记录此时还没有会员，不会把自己算进去
             tableMapper.lockMember(memberId);
-            if (!CHANNEL_STORED.equals(request.getPayChannel()) && tableMapper.countOpenSessionByMember(memberId) > 0)
-            {
-                throw new ServiceException("该会员已在其他台位开台，本台不能再关联。要用该会员的余额为本台付款，请选「储值」并扫他的会员码");
-            }
             tableMapper.updateSessionMember(session.getSessionId(), memberId);
         }
         else if (member != null && !memberId.equals(session.getMemberId()))
@@ -177,6 +170,7 @@ public class CraftSettlementServiceImpl implements ICraftSettlementService
         settlement.setActualMinutes(minutes);
         settlement.setPayChannel(request.getPayChannel());
         settlement.setDeductAmount(BigDecimal.ZERO);
+        settlement.setCashAmount(BigDecimal.ZERO);
         settlement.setDeductGift(BigDecimal.ZERO);
         settlement.setDeductRebate(BigDecimal.ZERO);
         settlement.setDeductPrincipal(BigDecimal.ZERO);
@@ -237,17 +231,29 @@ public class CraftSettlementServiceImpl implements ICraftSettlementService
         }
         settlement.setStoredAmount(storedAmount);
         settlement.setPoints(points);
+        BigDecimal actualDeduct = BigDecimal.ZERO;
+        BigDecimal cashAmount = BigDecimal.ZERO;
         if (CHANNEL_STORED.equals(request.getPayChannel()))
         {
-            // 储值渠道：必须关联会员且匹配到套餐，按套餐储值价合计扣余额，不支持混合支付（PRD 7.4.4）
+            // 储值渠道：必须关联会员且匹配到套餐；余额不足但 > 0 时支持勾选「混合支付（余额 + 现场补差价）」
             if (member == null) throw new ServiceException("储值支付必须关联会员");
             // 使用余额前必须绑定手机号（PRD 7.1 第 3 条）
             if (member.getPhone() == null || member.getPhone().isEmpty()) throw new ServiceException("该会员未绑定手机号，不能使用余额。请让顾客在小程序「我的」里绑定手机号");
             if (finalPackages.isEmpty()) throw new ServiceException("未匹配到套餐，不能使用储值支付，请改选套餐或选择其他渠道");
             CraftBalanceAccount account = balanceService.getAccount(memberId);
-            if (balanceService.spendable(account).compareTo(storedAmount) < 0)
+            BigDecimal spendable = balanceService.spendable(account);
+            if (spendable.compareTo(storedAmount) >= 0)
             {
-                throw new ServiceException("余额不足：需 " + storedAmount.setScale(2) + " 元，可用 " + balanceService.spendable(account).setScale(2) + " 元，请改选其他渠道");
+                actualDeduct = storedAmount;
+            }
+            else if (spendable.signum() > 0 && Boolean.TRUE.equals(request.getAllowMixed()))
+            {
+                actualDeduct = spendable;
+                cashAmount = storedAmount.subtract(spendable);
+            }
+            else
+            {
+                throw new ServiceException("余额不足：需 " + storedAmount.setScale(2) + " 元，可用 " + spendable.setScale(2) + " 元。可勾选混合支付（现场补差价）或改选其他渠道");
             }
             // 储值扣款必须有顾客出示会员码的证明。必须放在所有校验的最后：Redis 删除不随事务回滚，前面的校验不通过时不能废掉顾客的码
             String memberCode = trim(request.getMemberCode());
@@ -260,6 +266,7 @@ public class CraftSettlementServiceImpl implements ICraftSettlementService
                 throw new ServiceException("储值扣款请让顾客出示会员码");
             }
         }
+        settlement.setCashAmount(cashAmount);
 
         tableService.closeTable(seat.getSeatId(), username);
         settlementMapper.insertSettlement(settlement);
@@ -277,11 +284,12 @@ public class CraftSettlementServiceImpl implements ICraftSettlementService
             settlementMapper.insertItem(item);
         }
         tableMapper.updateSessionSettle(session.getSessionId(), settlement.getSettleId());
-        if (CHANNEL_STORED.equals(request.getPayChannel()) && storedAmount.signum() > 0)
+        if (CHANNEL_STORED.equals(request.getPayChannel()) && actualDeduct.signum() > 0)
         {
-            CraftBalanceLog log = balanceService.deduct(memberId, ICraftBalanceService.BIZ_SETTLE, settlement.getSettleNo(), storedAmount,
+            CraftBalanceLog log = balanceService.deduct(memberId, ICraftBalanceService.BIZ_SETTLE, settlement.getSettleNo(), actualDeduct,
                     "到店消费 · " + packageNames(finalPackages), username);
-            settlementMapper.updateDeduct(settlement.getSettleId(), storedAmount, log.getChangeGift().negate(), log.getChangeRebate().negate(), log.getChangePrincipal().negate());
+            settlementMapper.updateDeduct(settlement.getSettleId(), actualDeduct, log.getChangeGift().negate(), log.getChangeRebate().negate(), log.getChangePrincipal().negate());
+            settlement.setDeductAmount(actualDeduct);
         }
         if (member != null && points > 0)
         {
@@ -335,11 +343,23 @@ public class CraftSettlementServiceImpl implements ICraftSettlementService
         text.append(packageName).append("，渠道 ").append(channel);
         if (settlement.getDeductAmount() != null && settlement.getDeductAmount().signum() > 0)
         {
-            text.append("，扣款 ").append(settlement.getDeductAmount().setScale(2, RoundingMode.HALF_UP).toPlainString()).append(" 元");
+            text.append("，扣余额 ").append(settlement.getDeductAmount().setScale(2, RoundingMode.HALF_UP).toPlainString()).append(" 元");
+        }
+        if (settlement.getCashAmount() != null && settlement.getCashAmount().signum() > 0)
+        {
+            text.append("，现场补差 ").append(settlement.getCashAmount().setScale(2, RoundingMode.HALF_UP).toPlainString()).append(" 元");
         }
         text.append(settlement.getPoints() > 0 ? "，获得 " + settlement.getPoints() + " 积分"
                 : settlement.getNoScoreReason() != null && !settlement.getNoScoreReason().isEmpty() ? "，" + settlement.getNoScoreReason() : "");
         messageService.notify(settlement.getMemberId(), CraftMessage.POINTS, "到店消费完成", text.toString(), "/pages/records/records");
+        Map<String, String> values = new HashMap<>();
+        values.put("package", packageName);
+        values.put("amount", settlement.getDeductAmount() != null && settlement.getDeductAmount().signum() > 0
+                ? settlement.getDeductAmount().setScale(2, RoundingMode.HALF_UP).toPlainString() + "元" : "0.00元");
+        values.put("points", String.valueOf(settlement.getPoints()));
+        values.put("channel", channel);
+        values.put("time", DateUtils.parseDateToStr("yyyy-MM-dd HH:mm", settlement.getCloseTime()));
+        messageService.subscribe(settlement.getMemberId(), ICraftMessageService.SCENE_SETTLE, "/pages/records/records", values);
     }
 
     private List<CraftPackage> loadChosenPackages(List<Long> packageIds, String bizType)

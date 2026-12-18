@@ -463,6 +463,8 @@ public class CraftBountyServiceImpl implements ICraftBountyService
                 b.setExtendDeadline(null);
                 b.setCancelRequestBy(null);
                 notifyBounty(b.getPublisherId(), b, "成品已寄存", "接单人已把成品寄存到门店，请到店验收或等待自动确认");
+                messageService.subscribe(b.getPublisherId(), ICraftMessageService.SCENE_BOUNTY_ACCEPTING, bountyLink(b),
+                        Map.of("title", b.getTitle(), "time", timeText(b.getDepositTime()), "tip", "成品已寄存门店，请尽快验收"));
             }
             case "PRODUCT_OUT" -> {
                 if (!memberId.equals(b.getPublisherId())) throw new ServiceException("请扫发布人的会员码完成验收");
@@ -618,6 +620,9 @@ public class CraftBountyServiceImpl implements ICraftBountyService
         String deadline = timeText(b.getDeadline());
         notifyBounty(b.getTakerId(), b, "制作已超过截止时间", "截止时间 " + deadline + " 已过，成品还没有寄存到店，请尽快完成并送到门店寄存。");
         notifyBounty(b.getPublisherId(), b, "悬赏已超过截止时间", "截止时间 " + deadline + " 已过，接单人还没有把成品寄存到店。你可以在悬赏详情里申请延期，或者发起申诉。");
+        Map<String, String> overdueValues = Map.of("title", b.getTitle(), "deadline", deadline, "tip", "悬赏已超过截止时间，请及时处理");
+        messageService.subscribe(b.getTakerId(), ICraftMessageService.SCENE_BOUNTY_OVERDUE, bountyLink(b), overdueValues);
+        messageService.subscribe(b.getPublisherId(), ICraftMessageService.SCENE_BOUNTY_OVERDUE, bountyLink(b), overdueValues);
         return 1;
     }
 
@@ -646,6 +651,8 @@ public class CraftBountyServiceImpl implements ICraftBountyService
         String name = taker == null || taker.getNickname() == null || taker.getNickname().isEmpty() ? "会员" : taker.getNickname();
         notifyBounty(takerId, b, "接单成功", "请在截止时间 " + timeText(b.getDeadline()) + " 前完成并送到门店");
         notifyBounty(b.getPublisherId(), b, "悬赏已被接单", name + " 已接单，悬赏进入制作中");
+        messageService.subscribe(b.getPublisherId(), ICraftMessageService.SCENE_BOUNTY_TAKEN, bountyLink(b),
+                Map.of("title", b.getTitle(), "taker", name, "time", timeText(b.getTakenTime())));
     }
 
     /** 关闭悬赏（拒绝、取消、过期、强制关闭、仲裁退回）：冻结积分全部退回发布人 */
@@ -695,6 +702,9 @@ public class CraftBountyServiceImpl implements ICraftBountyService
         save(b);
         notifyBounty(b.getTakerId(), b, "悬赏已完成", "获得 " + toTaker + " 积分" + (fee > 0 ? "（已扣服务费 " + fee + " 积分）" : ""));
         notifyBounty(b.getPublisherId(), b, "悬赏已完成", "接单人获得 " + toTaker + " 积分" + (refund > 0 ? "，退回 " + refund + " 积分" : ""));
+        Map<String, String> doneValues = Map.of("title", b.getTitle(), "points", String.valueOf(toTaker), "time", timeText(now), "result", "已完成");
+        messageService.subscribe(b.getTakerId(), ICraftMessageService.SCENE_BOUNTY_DONE, bountyLink(b), doneValues);
+        messageService.subscribe(b.getPublisherId(), ICraftMessageService.SCENE_BOUNTY_DONE, bountyLink(b), doneValues);
     }
 
     private void openAppeal(CraftBounty b, Long memberId, String role, String type, String content, String images)

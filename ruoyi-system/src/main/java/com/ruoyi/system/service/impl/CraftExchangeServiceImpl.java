@@ -234,6 +234,8 @@ public class CraftExchangeServiceImpl implements ICraftExchangeService
             messageService.notify(order.getMemberId(), CraftMessage.EXCHANGE, "兑换商品待领取",
                     "「" + order.getGoodsName() + "」请在 " + expire + " 前到店出示会员码领取，超时自动取消并退回积分",
                     "/pages/exchange-orders/exchange-orders");
+            messageService.subscribe(order.getMemberId(), ICraftMessageService.SCENE_EXCHANGE_EXPIRE, "/pages/exchange-orders/exchange-orders",
+                    Map.of("goods", order.getGoodsName(), "points", String.valueOf(order.getPoints()), "expire", expire, "tip", "请及时到店出示会员码领取"));
             count++;
         }
         return count;

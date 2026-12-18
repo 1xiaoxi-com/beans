@@ -21,6 +21,9 @@ public interface ICraftRuleService
 
     String getString(String key);
 
+    /** 可选规则项，未配置或为空时返回空串 */
+    String getOptional(String key);
+
     /** 小程序首页门店信息 */
     Map<String, Object> storeInfo();
 }

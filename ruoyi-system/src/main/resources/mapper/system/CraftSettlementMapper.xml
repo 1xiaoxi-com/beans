@@ -8,7 +8,7 @@
     <result property="bizType" column="biz_type"/><result property="openTime" column="open_time"/><result property="closeTime" column="close_time"/><result property="actualMinutes" column="actual_minutes"/>
     <result property="matchedPackageId" column="matched_package_id"/><result property="matchedPackageName" column="matched_package_name"/>
     <result property="changed" column="changed"/><result property="changeReason" column="change_reason"/><result property="payChannel" column="pay_channel"/>
-    <result property="storedAmount" column="stored_amount"/><result property="deductAmount" column="deduct_amount"/><result property="deductGift" column="deduct_gift"/><result property="deductRebate" column="deduct_rebate"/><result property="deductPrincipal" column="deduct_principal"/><result property="points" column="points"/>
+    <result property="storedAmount" column="stored_amount"/><result property="deductAmount" column="deduct_amount"/><result property="cashAmount" column="cash_amount"/><result property="deductGift" column="deduct_gift"/><result property="deductRebate" column="deduct_rebate"/><result property="deductPrincipal" column="deduct_principal"/><result property="points" column="points"/>
     <result property="noScoreReason" column="no_score_reason"/><result property="status" column="status"/><result property="remark" column="remark"/>
     <result property="createBy" column="create_by"/><result property="createTime" column="create_time"/>
     <result property="revokeBy" column="revoke_by"/><result property="revokeTime" column="revoke_time"/><result property="revokeReason" column="revoke_reason"/>
@@ -49,9 +49,9 @@
   </select>
   <insert id="insertSettlement" parameterType="com.ruoyi.system.domain.CraftSettlement" useGeneratedKeys="true" keyProperty="settleId">
     insert into craft_settlement(settle_no,session_id,seat_id,member_id,biz_type,open_time,close_time,actual_minutes,matched_package_id,matched_package_name,changed,change_reason,
-      pay_channel,stored_amount,deduct_amount,deduct_gift,deduct_rebate,deduct_principal,points,no_score_reason,status,remark,create_by,create_time)
+      pay_channel,stored_amount,deduct_amount,cash_amount,deduct_gift,deduct_rebate,deduct_principal,points,no_score_reason,status,remark,create_by,create_time)
     values(#{settleNo},#{sessionId},#{seatId},#{memberId},#{bizType},#{openTime},#{closeTime},#{actualMinutes},#{matchedPackageId},#{matchedPackageName},#{changed},#{changeReason},
-      #{payChannel},#{storedAmount},#{deductAmount},#{deductGift},#{deductRebate},#{deductPrincipal},#{points},#{noScoreReason},'DONE',#{remark},#{createBy},#{createTime})
+      #{payChannel},#{storedAmount},#{deductAmount},#{cashAmount},#{deductGift},#{deductRebate},#{deductPrincipal},#{points},#{noScoreReason},'DONE',#{remark},#{createBy},#{createTime})
   </insert>
   <insert id="insertItem" parameterType="com.ruoyi.system.domain.CraftSettlementItem" useGeneratedKeys="true" keyProperty="itemId">
     insert into craft_settlement_item(settle_id,package_id,package_name,biz_type,match_type,duration_minutes,stored_price,points)

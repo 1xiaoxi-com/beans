@@ -18,6 +18,7 @@ import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.system.domain.CraftBalanceAccount;
 import com.ruoyi.system.domain.CraftMember;
+import com.ruoyi.system.domain.CraftMessage;
 import com.ruoyi.system.domain.CraftRechargeOrder;
 import com.ruoyi.system.domain.CraftWithdraw;
 import com.ruoyi.system.domain.CraftWithdrawItem;
@@ -26,6 +27,7 @@ import com.ruoyi.system.mapper.CraftMemberMapper;
 import com.ruoyi.system.mapper.CraftRechargeMapper;
 import com.ruoyi.system.mapper.CraftWithdrawMapper;
 import com.ruoyi.system.service.ICraftBalanceService;
+import com.ruoyi.system.service.ICraftMessageService;
 import com.ruoyi.system.service.ICraftPayGateway;
 import com.ruoyi.system.service.ICraftPointsService;
 import com.ruoyi.system.service.ICraftRuleService;
@@ -57,6 +59,9 @@ public class CraftWithdrawServiceImpl implements ICraftWithdrawService
 
     @Autowired
     private ICraftPayGateway payGateway;
+
+    @Autowired
+    private ICraftMessageService messageService;
 
     /** 通过代理调用自身，退款结果落库始终在独立事务里执行 */
     @Lazy
@@ -157,7 +162,8 @@ public class CraftWithdrawServiceImpl implements ICraftWithdrawService
             item.setOrderNo(order.getOrderNo());
             item.setAmount(share);
             item.setClawedPoints(points);
-            item.setMethod(order.getPayTime() != null && order.getPayTime().getTime() >= refundSince ? CraftWithdrawItem.METHOD_WECHAT : CraftWithdrawItem.METHOD_OFFLINE);
+            boolean isWechatPaid = order.getTransactionId() != null && !order.getTransactionId().startsWith("OFFLINE:");
+            item.setMethod(isWechatPaid && order.getPayTime() != null && order.getPayTime().getTime() >= refundSince ? CraftWithdrawItem.METHOD_WECHAT : CraftWithdrawItem.METHOD_OFFLINE);
             items.add(item);
             clawedTotal += points;
             remaining = remaining.subtract(share);
@@ -188,6 +194,11 @@ public class CraftWithdrawServiceImpl implements ICraftWithdrawService
         withdraw.setReviewBy(operator);
         withdraw.setReviewTime(new Date());
         if (withdrawMapper.updateApproved(withdraw) != 1) throw new ServiceException("提现申请状态已变化");
+        String amtText = amount.setScale(2, RoundingMode.HALF_UP).toPlainString();
+        messageService.notify(memberId, CraftMessage.BALANCE, "提现审核已通过",
+                "提现申请 " + withdraw.getWithdrawNo() + " 已通过，预计退回本金 " + amtText + " 元，正在安排原路/线下打款", "/pages/withdraw/withdraw");
+        messageService.subscribe(memberId, ICraftMessageService.SCENE_WITHDRAW, "/pages/withdraw/withdraw",
+                Map.of("amount", amtText + "元", "status", "审核通过", "time", DateUtils.parseDateToStr("yyyy-MM-dd HH:mm", withdraw.getReviewTime()), "tip", "正在为您安排原路或线下打款"));
     }
 
     @Override
@@ -198,8 +209,14 @@ public class CraftWithdrawServiceImpl implements ICraftWithdrawService
         if (value.isEmpty()) throw new ServiceException("请填写驳回原因");
         CraftWithdraw withdraw = withdrawMapper.selectWithdrawForUpdate(withdrawId);
         if (withdraw == null) throw new ServiceException("提现申请不存在");
-        if (withdrawMapper.updateRejected(withdrawId, operator, new Date(), value) != 1) throw new ServiceException("该提现申请不是待审核状态");
+        Date now = new Date();
+        if (withdrawMapper.updateRejected(withdrawId, operator, now, value) != 1) throw new ServiceException("该提现申请不是待审核状态");
         balanceService.changeFrozen(withdraw.getMemberId(), withdraw.getAmount().negate());
+        String amtText = withdraw.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString();
+        messageService.notify(withdraw.getMemberId(), CraftMessage.BALANCE, "提现申请已驳回",
+                "提现申请 " + withdraw.getWithdrawNo() + " 已驳回（原因：" + value + "），冻结本金已解冻", "/pages/withdraw/withdraw");
+        messageService.subscribe(withdraw.getMemberId(), ICraftMessageService.SCENE_WITHDRAW, "/pages/withdraw/withdraw",
+                Map.of("amount", amtText + "元", "status", "已驳回", "time", DateUtils.parseDateToStr("yyyy-MM-dd HH:mm", now), "tip", value));
     }
 
     @Override

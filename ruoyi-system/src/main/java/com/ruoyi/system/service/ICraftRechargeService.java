@@ -49,6 +49,9 @@ public interface ICraftRechargeService
     /** 关闭超过有效期仍未支付的订单：先向微信查单，已支付则补单入账，否则关单 */
     int closeExpired();
 
+    /** 门店线下代充：店员收款后按指定充值套餐入账本金/赠金/赠积分，提现时走线下转账 */
+    CraftRechargeOrder offlineRecharge(Long memberId, Long packageId, String payMethod, String remark, String operator);
+
     List<CraftAgreement> selectAgreements();
     CraftAgreement selectAgreement(String code);
     void updateAgreement(String code, String content, String operator);

@@ -21,5 +21,8 @@ public interface ICraftTableService
     void cancelBooking(Long bookingId, String username);
     CraftTableSession openTable(CraftTableOpenRequest request, String username);
     void closeTable(Long seatId, String username);
+    void transferSeat(Long fromSeatId, Long toSeatId, String username);
+    void updateTimer(Long seatId, Integer durationMinutes, String username);
+    void voidSession(Long seatId, String reason, String username);
     List<CraftTableSession> selectSessionList(CraftTableSession session);
 }

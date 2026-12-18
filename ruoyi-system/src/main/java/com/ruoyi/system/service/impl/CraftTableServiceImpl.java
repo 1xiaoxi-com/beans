@@ -228,16 +228,13 @@ public class CraftTableServiceImpl implements ICraftTableService
             CraftMember member = memberMapper.selectMemberById(request.getMemberId());
             if (member == null) throw new ServiceException("会员不存在");
             if (CraftMember.STATUS_DISABLED.equals(member.getStatus())) throw new ServiceException("该会员已停用");
-            // 一个台位只供一位顾客，同一会员不能同时占用两个台位，否则积分会重复发放
-            if (tableMapper.countOpenSessionByMember(request.getMemberId()) > 0) throw new ServiceException("该会员已在其他台位开台");
         }
         else if (booking != null && booking.getMemberId() != null && !Boolean.TRUE.equals(request.getSkipBookingMember()))
         {
-            // 核销开台默认带上预约的会员；同一会员一次约多台时只有一台带会员，其余按散客开台。先锁会员行，让同一会员的并发核销排队判断
+            // 核销开台默认带上预约会员，允许亲子/同行场景下同一会员关联多个台位
             tableMapper.lockMember(booking.getMemberId());
             CraftMember member = memberMapper.selectMemberById(booking.getMemberId());
-            if (member != null && !CraftMember.STATUS_DISABLED.equals(member.getStatus())
-                    && tableMapper.countOpenSessionByMember(booking.getMemberId()) == 0) memberId = booking.getMemberId();
+            if (member != null && !CraftMember.STATUS_DISABLED.equals(member.getStatus())) memberId = booking.getMemberId();
         }
         if (tableMapper.occupySeat(request.getSeatId()) != 1) throw new ServiceException("该台位已被占用或未启用");
         CraftTableSession session = new CraftTableSession();
@@ -265,6 +262,70 @@ public class CraftTableServiceImpl implements ICraftTableService
         CraftTableSession session = tableMapper.selectActiveSessionForUpdate(seatId);
         if (session == null || tableMapper.closeSession(session.getSessionId(), username) != 1) throw new ServiceException("该台位未开台或状态已变化");
         if (session.getBookingId() != null && tableMapper.updateBookingStatus(session.getBookingId(), "CHECKED_IN", "COMPLETED", username) != 1) throw new ServiceException("预约状态已变化");
+        if (tableMapper.releaseSeat(seatId) != 1) throw new ServiceException("台位释放失败");
+    }
+
+    @Override
+    @Transactional
+    public void transferSeat(Long fromSeatId, Long toSeatId, String username)
+    {
+        if (fromSeatId == null || toSeatId == null) throw new ServiceException("请选择原台位和目标台位");
+        if (fromSeatId.equals(toSeatId)) throw new ServiceException("目标台位不能与原台位相同");
+        // 固定按 ID 升序加锁，防止双向并发换台产生死锁
+        Long firstId = Math.min(fromSeatId, toSeatId);
+        Long secondId = Math.max(fromSeatId, toSeatId);
+        CraftTableSeat first = tableMapper.selectSeatForUpdate(firstId);
+        CraftTableSeat second = tableMapper.selectSeatForUpdate(secondId);
+        CraftTableSeat fromSeat = fromSeatId.equals(firstId) ? first : second;
+        CraftTableSeat toSeat = toSeatId.equals(firstId) ? first : second;
+        if (fromSeat == null || toSeat == null) throw new ServiceException("台位不存在");
+        if (!Boolean.TRUE.equals(toSeat.getEnabled())) throw new ServiceException(unusableSeatMessage(toSeat, "换台"));
+        if (!STATUS_FREE.equals(toSeat.getStatus())) throw new ServiceException("目标台位当前不是空闲状态，无法换台");
+        String fromBiz = fromSeat.getBizType() == null ? "BEAD" : fromSeat.getBizType();
+        String toBiz = toSeat.getBizType() == null ? "BEAD" : toSeat.getBizType();
+        if (!fromBiz.equals(toBiz)) throw new ServiceException("不能跨业务类型换台（拼豆台位只能换到拼豆台位，美甲只能换到美甲）");
+        CraftTableSession session = tableMapper.selectActiveSessionForUpdate(fromSeatId);
+        if (session == null) throw new ServiceException("原台位当前未开台");
+        if (tableMapper.occupySeat(toSeatId) != 1) throw new ServiceException("目标台位占用失败，请刷新重试");
+        if (tableMapper.updateSessionSeat(session.getSessionId(), toSeatId, username) != 1) throw new ServiceException("换台失败，请刷新重试");
+        if (tableMapper.releaseSeat(fromSeatId) != 1) throw new ServiceException("原台位释放失败");
+    }
+
+    @Override
+    @Transactional
+    public void updateTimer(Long seatId, Integer durationMinutes, String username)
+    {
+        if (seatId == null) throw new ServiceException("请选择台位");
+        if (durationMinutes != null && (durationMinutes < 1 || durationMinutes > 1440)) throw new ServiceException("计时时长必须在1到1440分钟之间");
+        CraftTableSeat seat = tableMapper.selectSeatForUpdate(seatId);
+        if (seat == null) throw new ServiceException("台位不存在");
+        CraftTableSession session = tableMapper.selectActiveSessionForUpdate(seatId);
+        if (session == null) throw new ServiceException("该台位未开台");
+        Date plannedEndTime = durationMinutes == null ? null : new Date(session.getOpenTime().getTime() + durationMinutes * 60_000L);
+        if (tableMapper.updateSessionTimer(session.getSessionId(), durationMinutes, plannedEndTime, username) != 1) throw new ServiceException("修改计时失败，请刷新重试");
+    }
+
+    @Override
+    @Transactional
+    public void voidSession(Long seatId, String reason, String username)
+    {
+        if (seatId == null) throw new ServiceException("请选择台位");
+        if (blank(reason)) throw new ServiceException("请填写作废原因");
+        CraftTableSeat seat = tableMapper.selectSeatForUpdate(seatId);
+        if (seat == null) throw new ServiceException("台位不存在");
+        CraftTableSession session = tableMapper.selectActiveSessionForUpdate(seatId);
+        if (session == null) throw new ServiceException("该台位未开台或已结束");
+        if (tableMapper.voidSession(session.getSessionId(), username) != 1) throw new ServiceException("作废开台失败，请刷新重试");
+        // 若由预约核销而来且预约时间段尚未结束，自动恢复预约为待核销
+        if (session.getBookingId() != null)
+        {
+            CraftTableBooking booking = tableMapper.selectBookingForUpdate(session.getBookingId());
+            if (booking != null && "CHECKED_IN".equals(booking.getStatus()))
+            {
+                String targetStatus = booking.getEndTime() != null && booking.getEndTime().after(new Date()) ? STATUS_RESERVED : "EXPIRED";
+                tableMapper.updateBookingStatus(booking.getBookingId(), "CHECKED_IN", targetStatus, username);
+            }
+        }
         if (tableMapper.releaseSeat(seatId) != 1) throw new ServiceException("台位释放失败");
     }
 

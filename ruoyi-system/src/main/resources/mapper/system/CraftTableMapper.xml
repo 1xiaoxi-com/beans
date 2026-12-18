@@ -120,6 +120,9 @@
   </select>
   <update id="updateSessionMember">update craft_table_session set member_id=#{memberId},update_time=sysdate() where session_id=#{sessionId} and status='OPEN'</update>
   <update id="updateSessionSettle">update craft_table_session set settle_id=#{settleId} where session_id=#{sessionId}</update>
+  <update id="updateSessionSeat">update craft_table_session set seat_id=#{seatId},update_by=#{updateBy},update_time=sysdate() where session_id=#{sessionId} and status='OPEN'</update>
+  <update id="updateSessionTimer">update craft_table_session set duration_minutes=#{durationMinutes},planned_end_time=#{plannedEndTime},update_by=#{updateBy},update_time=sysdate() where session_id=#{sessionId} and status='OPEN'</update>
+  <update id="voidSession">update craft_table_session set status='VOIDED',active_flag=null,close_time=sysdate(),update_by=#{updateBy},update_time=sysdate() where session_id=#{sessionId} and status='OPEN'</update>
   <select id="countOpenSessionByMember" resultType="int">select count(1) from craft_table_session where member_id=#{memberId} and status='OPEN'</select>
   <update id="closeSession">update craft_table_session set status='CLOSED',active_flag=null,close_time=sysdate(),update_by=#{updateBy},update_time=sysdate() where session_id=#{sessionId} and status='OPEN'</update>
 </mapper>

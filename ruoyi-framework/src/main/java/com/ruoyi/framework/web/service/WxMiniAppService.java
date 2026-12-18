@@ -211,6 +211,33 @@ public class WxMiniAppService
         }
     }
 
+    /**
+     * 发送订阅消息（PRD 7.12）。会员未授权、额度用完或模板不存在时返回错误说明，由调用方记录后放弃。
+     *
+     * @param data 模板字段与取值，如 {"thing1": {"value": "..."}}
+     */
+    public String sendSubscribeMessage(String openid, String templateId, String page, JSONObject data)
+    {
+        requireConfigured();
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("touser", openid);
+        payload.put("template_id", templateId);
+        if (StringUtils.isNotEmpty(page)) payload.put("page", page);
+        payload.put("data", data);
+        payload.put("miniprogram_state", "formal");
+        payload.put("lang", "zh_CN");
+        String body = JSON.toJSONString(payload);
+        JSONObject result = post("/cgi-bin/message/subscribe/send?access_token=" + encode(getAccessToken(false)), body);
+        int errcode = result.getIntValue("errcode");
+        if (errcode == ERR_TOKEN_INVALID || errcode == ERR_TOKEN_EXPIRED)
+        {
+            result = post("/cgi-bin/message/subscribe/send?access_token=" + encode(getAccessToken(true)), body);
+            errcode = result.getIntValue("errcode");
+        }
+        if (errcode != 0) return "errcode " + errcode + " " + result.getString("errmsg");
+        return null;
+    }
+
     /** 以 multipart/form-data 上传一张图片（字段名 media），返回微信的 JSON 响应 */
     private JSONObject postImage(String path, byte[] jpeg)
     {

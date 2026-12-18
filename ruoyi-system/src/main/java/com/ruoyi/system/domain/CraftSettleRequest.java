@@ -12,6 +12,7 @@ public class CraftSettleRequest
     private List<Long> packageIds;
     private String changeReason;
     private String payChannel;
+    private Boolean allowMixed;
     private String remark;
 
     public Long getSeatId() { return seatId; }
@@ -28,6 +29,8 @@ public class CraftSettleRequest
     public void setChangeReason(String changeReason) { this.changeReason = changeReason; }
     public String getPayChannel() { return payChannel; }
     public void setPayChannel(String payChannel) { this.payChannel = payChannel; }
+    public Boolean getAllowMixed() { return allowMixed; }
+    public void setAllowMixed(Boolean allowMixed) { this.allowMixed = allowMixed; }
     public String getRemark() { return remark; }
     public void setRemark(String remark) { this.remark = remark; }
 }

@@ -1,6 +1,7 @@
 package com.ruoyi.web.controller.craft;
 
 import java.util.Date;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -96,6 +97,38 @@ public class CraftTableController extends BaseController
     @Log(title = "开台", businessType = BusinessType.UPDATE)
     @PostMapping("/open")
     public AjaxResult open(@RequestBody CraftTableOpenRequest request) { return success(tableService.openTable(request, getUsername())); }
+
+    @PreAuthorize("@ss.hasPermi('craft:table:open')")
+    @Log(title = "台位换台", businessType = BusinessType.UPDATE)
+    @PostMapping("/transfer")
+    public AjaxResult transfer(@RequestBody Map<String, Long> body)
+    {
+        tableService.transferSeat(body.get("fromSeatId"), body.get("toSeatId"), getUsername());
+        return success();
+    }
+
+    @PreAuthorize("@ss.hasPermi('craft:table:open')")
+    @Log(title = "修改计时", businessType = BusinessType.UPDATE)
+    @PutMapping("/timer")
+    public AjaxResult updateTimer(@RequestBody Map<String, Object> body)
+    {
+        Long seatId = body.get("seatId") == null ? null : Long.valueOf(String.valueOf(body.get("seatId")));
+        Object dur = body.get("durationMinutes");
+        Integer durationMinutes = dur == null || String.valueOf(dur).isBlank() ? null : Integer.valueOf(String.valueOf(dur));
+        tableService.updateTimer(seatId, durationMinutes, getUsername());
+        return success();
+    }
+
+    @PreAuthorize("@ss.hasPermi('craft:table:open')")
+    @Log(title = "作废开台", businessType = BusinessType.UPDATE)
+    @PostMapping("/void")
+    public AjaxResult voidSession(@RequestBody Map<String, Object> body)
+    {
+        Long seatId = body.get("seatId") == null ? null : Long.valueOf(String.valueOf(body.get("seatId")));
+        String reason = body.get("reason") == null ? null : String.valueOf(body.get("reason"));
+        tableService.voidSession(seatId, reason, getUsername());
+        return success();
+    }
 
     @PreAuthorize("@ss.hasPermi('craft:table:list')")
     @GetMapping("/session/list")

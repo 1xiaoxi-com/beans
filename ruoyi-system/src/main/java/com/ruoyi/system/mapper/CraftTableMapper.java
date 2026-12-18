@@ -48,6 +48,9 @@ public interface CraftTableMapper
     CraftTableSession selectActiveSession(Long seatId);
     int updateSessionMember(@Param("sessionId") Long sessionId, @Param("memberId") Long memberId);
     int updateSessionSettle(@Param("sessionId") Long sessionId, @Param("settleId") Long settleId);
+    int updateSessionSeat(@Param("sessionId") Long sessionId, @Param("seatId") Long seatId, @Param("updateBy") String updateBy);
+    int updateSessionTimer(@Param("sessionId") Long sessionId, @Param("durationMinutes") Integer durationMinutes, @Param("plannedEndTime") Date plannedEndTime, @Param("updateBy") String updateBy);
+    int voidSession(@Param("sessionId") Long sessionId, @Param("updateBy") String updateBy);
     int countOpenSessionByMember(Long memberId);
     int closeSession(@Param("sessionId") Long sessionId, @Param("updateBy") String updateBy);
 }

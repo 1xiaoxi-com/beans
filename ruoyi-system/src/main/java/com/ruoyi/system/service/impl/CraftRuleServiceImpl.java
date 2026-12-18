@@ -9,6 +9,8 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.system.domain.SysConfig;
 import com.ruoyi.system.mapper.SysConfigMapper;
@@ -65,6 +67,10 @@ public class CraftRuleServiceImpl implements ICraftRuleService
         add(new Rule("craft.booking.maxPeople", "到店预约", "int", 1, 20));
         add(new Rule("craft.exchange.expireDays", "积分兑换", "int", 1, 365));
         add(new Rule("craft.exchange.remindDays", "积分兑换", "int", 0, 30));
+        for (String scene : List.of("SETTLE", "RECHARGE", "WITHDRAW", "BOUNTY_TAKEN", "BOUNTY_ACCEPTING", "BOUNTY_DONE", "BOUNTY_OVERDUE", "EXCHANGE_EXPIRE"))
+        {
+            add(new Rule("craft.subscribe." + scene, "订阅消息", "subscribe", 0, 1000));
+        }
     }
 
     private static void add(Rule rule) { RULES.put(rule.key(), rule); }
@@ -150,6 +156,13 @@ public class CraftRuleServiceImpl implements ICraftRuleService
     }
 
     @Override
+    public String getOptional(String key)
+    {
+        String value = configService.selectConfigByKey(key);
+        return value == null ? "" : value.trim();
+    }
+
+    @Override
     public Map<String, Object> storeInfo()
     {
         Map<String, Object> store = new HashMap<>();
@@ -186,6 +199,20 @@ public class CraftRuleServiceImpl implements ICraftRuleService
                 try { number = new BigDecimal(value); }
                 catch (NumberFormatException e) { throw new ServiceException(label + " 必须是数字"); }
                 if (number.compareTo(BigDecimal.valueOf(rule.min())) < 0 || number.compareTo(BigDecimal.valueOf(rule.max())) > 0) throw new ServiceException(label + " 超出范围");
+            }
+            case "subscribe" -> {
+                if (value.isEmpty()) return "";
+                if (value.length() > rule.max()) throw new ServiceException(label + " 长度不能超过 " + rule.max() + " 个字符");
+                try
+                {
+                    JSONObject json = JSON.parseObject(value);
+                    String templateId = json == null ? null : json.getString("templateId");
+                    JSONObject data = json == null ? null : json.getJSONObject("data");
+                    if (templateId == null || templateId.isBlank() || data == null || data.isEmpty())
+                        throw new ServiceException(label + " 格式应为 {\"templateId\":\"模板ID\",\"data\":{\"thing1\":\"变量名\"}}");
+                }
+                catch (ServiceException e) { throw e; }
+                catch (Exception e) { throw new ServiceException(label + " 必须是合法的 JSON，格式如 {\"templateId\":\"模板ID\",\"data\":{\"thing1\":\"变量名\"}}"); }
             }
             default -> {
                 if (value.length() < rule.min() || value.length() > rule.max()) throw new ServiceException(label + " 长度必须在 " + rule.min() + " 到 " + rule.max() + " 个字符之间");

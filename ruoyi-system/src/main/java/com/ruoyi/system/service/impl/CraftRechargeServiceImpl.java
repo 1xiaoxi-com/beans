@@ -16,12 +16,14 @@ import com.ruoyi.common.exception.ServiceException;
 import com.ruoyi.common.utils.DateUtils;
 import com.ruoyi.system.domain.CraftAgreement;
 import com.ruoyi.system.domain.CraftMember;
+import com.ruoyi.system.domain.CraftMessage;
 import com.ruoyi.system.domain.CraftRechargeOrder;
 import com.ruoyi.system.domain.CraftRechargePackage;
 import com.ruoyi.system.mapper.CraftMemberMapper;
 import com.ruoyi.system.mapper.CraftRechargeMapper;
 import com.ruoyi.system.mapper.CraftWithdrawMapper;
 import com.ruoyi.system.service.ICraftBalanceService;
+import com.ruoyi.system.service.ICraftMessageService;
 import com.ruoyi.system.service.ICraftPayGateway;
 import com.ruoyi.system.service.ICraftPointsService;
 import com.ruoyi.system.service.ICraftRechargeService;
@@ -52,6 +54,9 @@ public class CraftRechargeServiceImpl implements ICraftRechargeService
 
     @Autowired
     private ICraftPayGateway payGateway;
+
+    @Autowired
+    private ICraftMessageService messageService;
 
     /** 通过代理调用自身，入账始终在独立事务里执行 */
     @Lazy
@@ -165,6 +170,62 @@ public class CraftRechargeServiceImpl implements ICraftRechargeService
         {
             pointsService.changeAvailable(order.getMemberId(), BIZ_RECHARGE, order.getOrderNo(), order.getGiftPoints(), "充值赠送积分", operator, null, false);
         }
+        notifyRecharged(order, now);
+    }
+
+    @Override
+    @Transactional
+    public CraftRechargeOrder offlineRecharge(Long memberId, Long packageId, String payMethod, String remark, String operator)
+    {
+        if (memberId == null) throw new ServiceException("请选择充值会员");
+        if (packageId == null) throw new ServiceException("请选择充值套餐");
+        String method = payMethod == null || payMethod.isBlank() ? "现场收款" : payMethod.trim();
+        CraftMember member = memberMapper.selectMemberById(memberId);
+        if (member == null || CraftMember.STATUS_DISABLED.equals(member.getStatus())) throw new ServiceException("会员不存在或已停用");
+        CraftRechargePackage pkg = rechargeMapper.selectPackageById(packageId);
+        Date now = new Date();
+        if (pkg == null || !"0".equals(pkg.getStatus())
+                || (pkg.getStartTime() != null && pkg.getStartTime().after(now))
+                || (pkg.getEndTime() != null && !pkg.getEndTime().after(now))) throw new ServiceException("该充值套餐已下架或不在活动时间内");
+
+        CraftRechargeOrder order = new CraftRechargeOrder();
+        order.setOrderNo("C" + DateUtils.dateTimeNow(DateUtils.YYYYMMDDHHMMSS) + String.format("%04d", ThreadLocalRandom.current().nextInt(10000)));
+        order.setMemberId(memberId);
+        order.setPackageId(pkg.getPackageId());
+        order.setAmount(pkg.getAmount());
+        order.setGiftAmount(pkg.getGiftAmount());
+        order.setGiftPoints(pkg.getGiftPoints());
+        order.setCreateTime(now);
+        rechargeMapper.insertOrder(order);
+
+        String txId = "OFFLINE:" + (method.length() > 50 ? method.substring(0, 50) : method);
+        if (rechargeMapper.markPaid(order.getOrderId(), txId, now) != 1) throw new ServiceException("代充入账失败，请重试");
+        String note = "门店代充（" + method + "）" + (remark != null && !remark.isBlank() ? "：" + remark.trim() : "");
+        balanceService.change(memberId, BIZ_RECHARGE, order.getOrderNo(), order.getAmount(), order.getGiftAmount(), null,
+                "门店线下充值", operator, note, false);
+        if (order.getGiftPoints() != null && order.getGiftPoints() > 0)
+        {
+            pointsService.changeAvailable(memberId, BIZ_RECHARGE, order.getOrderNo(), order.getGiftPoints(), "门店充值赠送积分", operator, note, false);
+        }
+        notifyRecharged(order, now);
+        return rechargeMapper.selectOrderByNo(order.getOrderNo());
+    }
+
+    private void notifyRecharged(CraftRechargeOrder order, Date payTime)
+    {
+        String amt = order.getAmount().setScale(2).toPlainString();
+        String gift = (order.getGiftAmount() == null ? BigDecimal.ZERO : order.getGiftAmount()).setScale(2).toPlainString();
+        int pts = order.getGiftPoints() == null ? 0 : order.getGiftPoints();
+        StringBuilder sb = new StringBuilder("实付 ").append(amt).append(" 元已到账");
+        if (order.getGiftAmount() != null && order.getGiftAmount().signum() > 0) sb.append("，赠送余额 ").append(gift).append(" 元");
+        if (pts > 0) sb.append("，赠送 ").append(pts).append(" 积分");
+        messageService.notify(order.getMemberId(), CraftMessage.BALANCE, "储值充值到账", sb.toString(), "/pages/balance/balance");
+        Map<String, String> values = new HashMap<>();
+        values.put("amount", amt + "元");
+        values.put("gift", gift + "元");
+        values.put("points", String.valueOf(pts));
+        values.put("time", DateUtils.parseDateToStr("yyyy-MM-dd HH:mm", payTime));
+        messageService.subscribe(order.getMemberId(), ICraftMessageService.SCENE_RECHARGE, "/pages/balance/balance", values);
     }
 
     @Override

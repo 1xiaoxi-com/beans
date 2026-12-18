@@ -116,7 +116,7 @@
   <!-- 工作台（PRD 8.7）：今日开台、今日储值扣款、今日发放积分、待处理事项 -->
   <select id="workbench" resultType="java.util.LinkedHashMap">
     select
-      (select count(1) from craft_table_session where open_time &gt;= #{begin} and open_time &lt; #{end}) as todaySessions,
+      (select count(1) from craft_table_session where open_time &gt;= #{begin} and open_time &lt; #{end} and status &lt;&gt; 'VOIDED') as todaySessions,
       (select coalesce(sum(deduct_amount),0) from craft_settlement where status='DONE' and pay_channel='STORED' and create_time &gt;= #{begin} and create_time &lt; #{end}) as todayStoredAmount,
       (select coalesce(sum(points),0) from craft_settlement where status='DONE' and create_time &gt;= #{begin} and create_time &lt; #{end}) as todayPoints,
       (select count(1) from craft_bounty where status='REVIEWING') as pendingBounty,

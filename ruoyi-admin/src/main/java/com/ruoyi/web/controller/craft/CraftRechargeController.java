@@ -51,6 +51,18 @@ public class CraftRechargeController extends BaseController
     @GetMapping("/order/list")
     public TableDataInfo orderList(CraftRechargeOrder order) { startPage(); return getDataTable(rechargeService.selectOrderList(order)); }
 
+    @PreAuthorize("@ss.hasPermi('craft:recharge:add')")
+    @Log(title = "门店线下代充", businessType = BusinessType.INSERT)
+    @PostMapping("/offline")
+    public AjaxResult offlineRecharge(@RequestBody Map<String, Object> body)
+    {
+        Long memberId = body.get("memberId") == null ? null : Long.valueOf(String.valueOf(body.get("memberId")));
+        Long packageId = body.get("packageId") == null ? null : Long.valueOf(String.valueOf(body.get("packageId")));
+        String payMethod = body.get("payMethod") == null ? null : String.valueOf(body.get("payMethod"));
+        String remark = body.get("remark") == null ? null : String.valueOf(body.get("remark"));
+        return success(rechargeService.offlineRecharge(memberId, packageId, payMethod, remark, getUsername()));
+    }
+
     @PreAuthorize("@ss.hasPermi('craft:agreement:list')")
     @GetMapping("/agreement")
     public AjaxResult agreements() { return success(rechargeService.selectAgreements()); }
