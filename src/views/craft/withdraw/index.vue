@@ -49,7 +49,7 @@
       <el-table-column label="计算明细" min-width="240">
         <template #default="scope">
           <div class="sub">本金 ¥{{ money(scope.row.principal) }} − 已用赠送金 ¥{{ money(scope.row.giftUsed) }} − 返利金欠额 ¥{{ money(scope.row.rebateDebt) }}</div>
-          <div class="sub">清零赠送金 ¥{{ money(scope.row.giftForfeit) }}<template v-if="scope.row.status !== 'PENDING' && scope.row.status !== 'REJECTED'"> · 扣回积分 {{ scope.row.clawedPoints }}</template></div>
+          <div class="sub">清零赠送金 ¥{{ money(scope.row.giftForfeit) }}<template v-if="!['PENDING', 'REJECTED', 'CANCELLED'].includes(scope.row.status)"> · 扣回积分 {{ scope.row.clawedPoints }}</template></div>
         </template>
       </el-table-column>
       <el-table-column label="状态" width="90" align="center"><template #default="scope"><el-tag :type="statusMeta(scope.row.status).type" size="small">{{ statusMeta(scope.row.status).label }}</el-tag></template></el-table-column>
@@ -94,7 +94,8 @@ const STATUS = [
   { value: 'PENDING', label: '待审核', type: 'warning' },
   { value: 'PAYING', label: '打款中', type: 'primary' },
   { value: 'COMPLETED', label: '已完成', type: 'success' },
-  { value: 'REJECTED', label: '已驳回', type: 'info' }
+  { value: 'REJECTED', label: '已驳回', type: 'info' },
+  { value: 'CANCELLED', label: '已撤回', type: 'info' }
 ]
 const loading = ref(false)
 const submitting = ref(false)

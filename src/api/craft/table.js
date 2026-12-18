@@ -28,9 +28,9 @@ export function cancelTableBooking(id) {
   return request({ url: `/craft/table/booking/${id}/cancel`, method: 'post' })
 }
 
-// 美甲意向预约：电话确认 / 取消（PRD 7.10）
-export function confirmIntentBooking(id) {
-  return request({ url: `/craft/table/booking/${id}/confirm`, method: 'post' })
+// 美甲意向预约：电话确认（可指定/改派美甲师） / 取消（PRD 7.10）
+export function confirmIntentBooking(id, data) {
+  return request({ url: `/craft/table/booking/${id}/confirm`, method: 'post', data })
 }
 
 export function cancelIntentBooking(id) {

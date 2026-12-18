@@ -41,6 +41,15 @@
         </el-timeline>
         <div v-else class="sub">暂无进度</div>
 
+        <h4>双方站内留言</h4>
+        <el-timeline v-if="detail.comments && detail.comments.length">
+          <el-timeline-item v-for="c in detail.comments" :key="c.commentId" :timestamp="c.createTime">
+            <strong>{{ ROLE[c.role] || c.role }}（{{ c.memberNickname || '微信用户' }}）</strong>：{{ c.content }}
+            <div v-if="c.images"><image-preview v-for="img in imageList(c.images)" :key="img" :src="img" :width="56" :height="56" class="img" /></div>
+          </el-timeline-item>
+        </el-timeline>
+        <div v-else class="sub">暂无留言</div>
+
         <h4>寄存记录</h4>
         <el-table :data="detail.deposits" size="small" empty-text="暂无寄存记录">
           <el-table-column label="时间" prop="createTime" width="160" />

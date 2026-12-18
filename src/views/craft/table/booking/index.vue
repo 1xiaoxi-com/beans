@@ -55,7 +55,20 @@
         <template #default="scope">{{ scope.row.seatName || '—' }}</template>
       </el-table-column>
       <el-table-column label="楼层/区域" align="center" width="150">
-        <template #default="scope">{{ scope.row.seatId ? `${scope.row.floorName} · ${scope.row.areaName}` : '不占台位' }}</template>
+        <template #default="scope">{{ scope.row.seatId ? `${scope.row.floorName} · ${scope.row.areaName}` : '待分配工位' }}</template>
+      </el-table-column>
+      <el-table-column label="意向项目 / 美甲师 / 备注" min-width="200" show-overflow-tooltip>
+        <template #default="scope">
+          <template v-if="scope.row.bizType === 'NAIL'">
+            <div>
+              <span>{{ scope.row.serviceName || '到店选款式' }}</span>
+              <el-tag v-if="scope.row.technicianName" size="small" type="danger" effect="plain" style="margin-left: 6px">{{ scope.row.technicianName }}</el-tag>
+              <span v-else class="sub" style="margin-left: 6px">美甲师到店安排</span>
+            </div>
+            <div v-if="scope.row.remark" class="sub">备注：{{ scope.row.remark }}</div>
+          </template>
+          <span v-else class="no-action">{{ scope.row.remark || '—' }}</span>
+        </template>
       </el-table-column>
       <el-table-column label="会员" align="center" width="130">
         <template #default="scope">
@@ -98,8 +111,11 @@
             </el-tooltip>
           </template>
           <template v-else-if="scope.row.status === 'INTENT' || scope.row.status === 'CONFIRMED'">
-            <el-tooltip v-if="scope.row.status === 'INTENT'" content="已电话确认" placement="top">
+            <el-tooltip v-if="scope.row.status === 'INTENT'" content="电话确认/指派美甲师" placement="top">
               <el-button link type="primary" icon="Phone" @click="handleConfirmIntent(scope.row)" v-hasPermi="['craft:table:edit']"></el-button>
+            </el-tooltip>
+            <el-tooltip content="分配美甲工位开台" placement="top">
+              <el-button link type="success" icon="VideoPlay" @click="handleNailCheckIn(scope.row)" v-hasPermi="['craft:table:open']"></el-button>
             </el-tooltip>
             <el-tooltip content="取消预约" placement="top">
               <el-button link type="danger" icon="CircleClose" @click="handleCancelIntent(scope.row)" v-hasPermi="['craft:table:edit']"></el-button>
@@ -149,13 +165,60 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 美甲电话确认对话框 -->
+    <el-dialog title="电话确认美甲预约" v-model="openConfirmNail" width="480px" append-to-body destroy-on-close>
+      <el-form label-width="92px">
+        <el-form-item label="客户">{{ nailConfirmForm.customerName }}（{{ nailConfirmForm.phone }}）</el-form-item>
+        <el-form-item label="预约时段">{{ nailConfirmForm.startTime }} 至 {{ nailConfirmForm.endTime }}</el-form-item>
+        <el-form-item label="意向项目">{{ nailConfirmForm.serviceName || '到店选款式' }}</el-form-item>
+        <el-form-item v-if="nailConfirmForm.remark" label="顾客备注">{{ nailConfirmForm.remark }}</el-form-item>
+        <el-form-item label="指派美甲师">
+          <el-select v-model="nailConfirmForm.technicianId" placeholder="到店安排（选填）" clearable style="width: 100%">
+            <el-option v-for="t in technicianOptions" :key="t.technicianId" :label="t.title ? `${t.name}（${t.title}）` : t.name" :value="t.technicianId" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="openConfirmNail = false">取 消</el-button>
+        <el-button type="primary" :loading="submitting" @click="submitConfirmNail">确认预约</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 美甲预约一键开台对话框 -->
+    <el-dialog title="美甲预约分配工位开台" v-model="openNailCheckIn" width="500px" append-to-body destroy-on-close>
+      <el-alert v-if="!freeNailSeats.length" title="当前没有可用的空闲美甲工位" description="请先在「门店运营 → 开台管理 → 编辑布局」中新建业务类型为「美甲」的区域并启用美甲工位。" type="warning" :closable="false" show-icon style="margin-bottom: 14px" />
+      <el-form label-width="96px">
+        <el-form-item label="客户">{{ nailCheckInForm.customerName }}（{{ nailCheckInForm.phone }}）</el-form-item>
+        <el-form-item label="意向项目">{{ nailCheckInForm.serviceName || '到店选款式' }}</el-form-item>
+        <el-form-item v-if="nailCheckInForm.remark" label="顾客备注">{{ nailCheckInForm.remark }}</el-form-item>
+        <el-form-item label="美甲工位" required>
+          <el-select v-model="nailCheckInForm.seatId" placeholder="请选择空闲美甲工位" style="width: 100%">
+            <el-option v-for="s in freeNailSeats" :key="s.seatId" :label="`${s.floorName} · ${s.areaName} · ${s.seatName}`" :value="s.seatId" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="服务美甲师">
+          <el-select v-model="nailCheckInForm.technicianId" placeholder="请选择美甲师（选填）" clearable style="width: 100%">
+            <el-option v-for="t in technicianOptions" :key="t.technicianId" :label="t.title ? `${t.name}（${t.title}）` : t.name" :value="t.technicianId" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="openNailCheckIn = false">取 消</el-button>
+        <el-button v-if="!freeNailSeats.length" type="warning" plain @click="goTablePage">前往配置美甲工位</el-button>
+        <el-button type="primary" :disabled="!nailCheckInForm.seatId" :loading="submitting" @click="submitNailCheckIn">核销并开台</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup name="CraftTableBooking">
 import { cancelIntentBooking, cancelTableBooking, confirmIntentBooking, listTable, listTableBooking, openTable, rescheduleTableBooking } from '@/api/craft/table'
+import { listTechnicianOptions } from '@/api/craft/technician'
+import { useRouter } from 'vue-router'
 
 const { proxy } = getCurrentInstance()
+const router = useRouter()
 
 // craft 模块没有字典数据，状态沿用页面内常量（与后端 craft_table_booking.status 一致）。
 const statusOptions = [
@@ -174,10 +237,16 @@ const sourceOptions = [
 
 const bookingList = ref([])
 const seatOptions = ref([])
+const technicianOptions = ref([])
 const loading = ref(true)
 const showSearch = ref(true)
 const submitting = ref(false)
 const openReschedule = ref(false)
+const openConfirmNail = ref(false)
+const nailConfirmForm = ref({})
+const openNailCheckIn = ref(false)
+const nailCheckInForm = ref({})
+const freeNailSeats = computed(() => seatOptions.value.filter(s => s.bizType === 'NAIL' && s.enabled && s.status === 'FREE'))
 const total = ref(0)
 const dateRange = ref([])
 
@@ -261,14 +330,50 @@ function handleCancel(row) {
   }).catch(() => {})
 }
 
-/** 美甲意向：电话联系顾客后标记已确认 */
+/** 美甲意向：打开电话确认并指派美甲师弹窗 */
 function handleConfirmIntent(row) {
-  proxy.$modal.confirm(`已电话联系「${row.customerName}」（${row.phone}）并确认到店时间吗？`).then(() => {
-    return confirmIntentBooking(row.bookingId)
-  }).then(() => {
-    proxy.$modal.msgSuccess('已确认')
+  nailConfirmForm.value = { ...row, technicianId: row.technicianId || undefined }
+  openConfirmNail.value = true
+}
+
+function submitConfirmNail() {
+  submitting.value = true
+  confirmIntentBooking(nailConfirmForm.value.bookingId, { technicianId: nailConfirmForm.value.technicianId || null }).then(() => {
+    proxy.$modal.msgSuccess('已电话确认')
+    openConfirmNail.value = false
     getList()
-  }).catch(() => {})
+  }).finally(() => { submitting.value = false })
+}
+
+/** 美甲意向：一键分配空闲美甲工位开台 */
+async function handleNailCheckIn(row) {
+  const res = await listTable({})
+  seatOptions.value = res.data || []
+  nailCheckInForm.value = {
+    ...row,
+    seatId: freeNailSeats.value[0]?.seatId || undefined,
+    technicianId: row.technicianId || undefined
+  }
+  openNailCheckIn.value = true
+}
+
+function submitNailCheckIn() {
+  if (!nailCheckInForm.value.seatId) return proxy.$modal.msgWarning('请选择空闲美甲工位')
+  submitting.value = true
+  openTable({
+    seatId: nailCheckInForm.value.seatId,
+    bookingId: nailCheckInForm.value.bookingId,
+    technicianId: nailCheckInForm.value.technicianId || undefined
+  }).then(() => {
+    proxy.$modal.msgSuccess('美甲预约已核销并开台')
+    openNailCheckIn.value = false
+    getList()
+  }).finally(() => { submitting.value = false })
+}
+
+function goTablePage() {
+  openNailCheckIn.value = false
+  router.push('/store/table')
 }
 
 /** 美甲意向：取消 */
@@ -308,6 +413,7 @@ function submitReschedule() {
 
 getList()
 listTable({}).then(response => { seatOptions.value = response.data || [] })
+listTechnicianOptions().then(response => { technicianOptions.value = response.data || [] }).catch(() => {})
 </script>
 
 <style scoped>

@@ -90,6 +90,11 @@
           <el-form-item label="关联会员（扫会员码后结算时按套餐发积分）">
             <member-picker v-model="openMember" style="width:100%" />
           </el-form-item>
+          <el-form-item v-if="selectedSeat.bizType === 'NAIL'" label="服务美甲师（选填）">
+            <el-select v-model="openForm.technicianId" placeholder="请选择美甲师" clearable style="width:100%">
+              <el-option v-for="t in technicianOptions" :key="t.technicianId" :label="t.title ? `${t.name}（${t.title}）` : t.name" :value="t.technicianId" />
+            </el-select>
+          </el-form-item>
         </el-form>
 
         <template v-if="effectiveStatus(selectedSeat) === 'FREE'">
@@ -203,6 +208,7 @@ import occupiedSvg from '@/assets/images/table-occupied.svg'
 import disabledSvg from '@/assets/images/table-disabled.svg'
 import unusedSvg from '@/assets/images/table-unused.svg'
 import { addTableBooking, cancelTableBooking, getTableLayout, listTable, listTableBooking, openTable, saveTableLayout, transferTableSeat, updateTableTimer, voidTableSession } from '@/api/craft/table'
+import { listTechnicianOptions } from '@/api/craft/technician'
 import MemberPicker from './components/MemberPicker.vue'
 import SettleDialog from './components/SettleDialog.vue'
 
@@ -225,7 +231,8 @@ const floors = ref([])
 const layoutSnapshot = ref([])
 const selectedSeat = ref(null)
 const reservedBookings = ref([])
-const openForm = reactive({ bookingId: null, customerName: '', phone: '', durationMinutes: null })
+const technicianOptions = ref([])
+const openForm = reactive({ bookingId: null, customerName: '', phone: '', durationMinutes: null, technicianId: null })
 const timedOpening = ref(false)
 const openMember = ref(null)
 const groupBookings = ref([])
@@ -498,6 +505,7 @@ function selectSeat(seat) {
   openForm.customerName = ''
   openForm.phone = ''
   openForm.durationMinutes = null
+  openForm.technicianId = null
   timedOpening.value = false
   openMember.value = null
   inheritBookingMember.value = true
@@ -513,6 +521,7 @@ async function loadData() {
   loading.value = true
   try {
     const [layoutRes, seatRes] = await Promise.all([getTableLayout(), listTable({})])
+    listTechnicianOptions().then(res => { technicianOptions.value = res.data || [] }).catch(() => {})
     const states = new Map((seatRes.data || []).map(seat => [String(seat.seatId), seat]))
     floors.value = (layoutRes.data || []).map(floor => ({
       ...floor,
@@ -709,7 +718,7 @@ async function handleOpen(bookingId) {
   try {
     const bookingMember = !!bookingId && !!selectedBooking.value?.memberId && !openMember.value
     const inherit = bookingMember && inheritBookingMember.value
-    const res = await openTable({ seatId: selectedSeat.value.seatId, bookingId: bookingId || undefined, memberId: openMember.value?.memberId, skipBookingMember: bookingMember && !inherit ? true : undefined, customerName: openForm.customerName || undefined, phone: openForm.phone || undefined, durationMinutes: timedOpening.value ? openForm.durationMinutes || null : null })
+    const res = await openTable({ seatId: selectedSeat.value.seatId, bookingId: bookingId || undefined, memberId: openMember.value?.memberId, technicianId: openForm.technicianId || undefined, skipBookingMember: bookingMember && !inherit ? true : undefined, customerName: openForm.customerName || undefined, phone: openForm.phone || undefined, durationMinutes: timedOpening.value ? openForm.durationMinutes || null : null })
     if (inherit && !res.data?.memberId) proxy.$modal.msgWarning('预约已核销并开台。预约会员已停用，本台按散客开台')
     else proxy.$modal.msgSuccess(inherit ? '预约已核销并开台，已关联预约会员' : bookingId ? '预约已核销并开台' : '开台成功')
     drawerVisible.value = false

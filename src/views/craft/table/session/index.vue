@@ -67,6 +67,9 @@
       <el-table-column label="预约单" align="center" width="100">
         <template #default="scope">{{ scope.row.bookingId ? `#${scope.row.bookingId}` : '—' }}</template>
       </el-table-column>
+      <el-table-column label="美甲师" align="center" width="100">
+        <template #default="scope">{{ scope.row.technicianName || '—' }}</template>
+      </el-table-column>
       <el-table-column label="开台时间" align="center" prop="openTime" width="170" />
       <el-table-column label="计时" align="center" width="110">
         <template #default="scope">{{ scope.row.durationMinutes ? `${scope.row.durationMinutes} 分钟` : '全天' }}</template>
