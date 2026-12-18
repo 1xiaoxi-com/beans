@@ -80,6 +80,7 @@
 	import { getAssets } from '@/api/member.js'
 	import { resolveUrl } from '@/utils/request.js'
 	import { requirePhone } from '@/utils/phone.js'
+	import { preloadTemplates, requestSubscribe } from '@/utils/subscribe.js'
 	import { DIFFICULTY_OPTIONS, BEAD_SIZES, PRODUCT_FORMS } from '@/common/bounty.js'
 
 	function dateText(d) {
@@ -103,6 +104,7 @@
 			getBountyRules().then(res => { if (res && res.minReward) this.minReward = res.minReward }).catch(() => {})
 		},
 		async onShow() {
+			preloadTemplates()
 			try { this.points = (await getAssets(false)).points } catch (e) {}
 		},
 		methods: {
@@ -128,6 +130,7 @@
 				const tip = !f.title.trim() ? '请填写标题' : !this.images.length ? '请上传至少 1 张参考图' : !f.requirement.trim() ? '请填写制作要求'
 					: !(reward >= this.minReward) ? `奖励积分不能低于 ${this.minReward}` : reward > this.points ? '可用积分不足' : !f.date ? '请选择截止时间' : !this.agreed ? '请先阅读并同意《悬赏规则》' : ''
 				if (tip) return uni.showToast({ title: tip, icon: 'none' })
+				requestSubscribe(['BOUNTY_TAKEN', 'BOUNTY_ACCEPTING', 'BOUNTY_DONE'])
 				this.submitting = true
 				try {
 					const res = await publishBounty({

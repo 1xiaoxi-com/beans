@@ -125,6 +125,7 @@
 	import { getBounty, bountyAction, uploadBountyImage } from '@/api/bounty.js'
 	import { resolveUrl } from '@/utils/request.js'
 	import { requirePhone } from '@/utils/phone.js'
+	import { preloadTemplates, requestSubscribe } from '@/utils/subscribe.js'
 	import { STATUS, DIFFICULTY, APPEAL_TYPES, REVIEW_TAGS } from '@/common/bounty.js'
 
 	const APPLY_STATUS = { APPLIED: '已申请', SELECTED: '已选中', UNSELECTED: '未选中', WITHDRAWN: '已撤回', ABANDONED: '已放弃' }
@@ -194,6 +195,7 @@
 		},
 		onLoad(options) { this.id = options.id },
 		onShow() {
+			preloadTemplates()
 			this.load()
 		},
 		onPullDownRefresh() { this.load().finally(() => uni.stopPullDownRefresh()) },
@@ -233,6 +235,7 @@
 				switch (a.key) {
 					case 'apply':
 						if (!requirePhone('接取悬赏')) return
+						requestSubscribe(['BOUNTY_DONE', 'BOUNTY_OVERDUE'])
 						if (b.takeMode === 'FIRST' && !(await this.confirm('先到先得：提交后你立即成为接单人，请按时完成并送到门店寄存。'))) return
 						return this.call('apply', {}, b.takeMode === 'FIRST' ? '接单成功' : '已申请，等待发布人选择')
 					case 'withdraw-apply': return this.call('withdraw-apply', {}, '已撤回')
@@ -241,6 +244,7 @@
 						return
 					case 'request-cancel': return this.call('request-cancel', {}, b.cancelRequestBy ? '已取消悬赏' : '已发起，等待对方同意')
 					case 'start':
+						requestSubscribe(['BOUNTY_DONE', 'BOUNTY_OVERDUE'])
 						if (await this.confirm('开始制作后再放弃会扣信用分。确定开始吗？')) this.call('start', {}, '已开始制作')
 						return
 					case 'abandon':

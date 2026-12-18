@@ -53,6 +53,7 @@
 	import { getGoods, exchange } from '@/api/exchange.js'
 	import { resolveUrl } from '@/utils/request.js'
 	import { requirePhone } from '@/utils/phone.js'
+	import { preloadTemplates, requestSubscribe } from '@/utils/subscribe.js'
 
 	// 积分兑换（PRD 7.9）：扣积分生成待领取兑换单，到店出示会员码由店员核销
 	export default {
@@ -61,6 +62,7 @@
 			return { points: 0, goods: [], expireDays: 30, loading: false, exchanging: false }
 		},
 		onShow() {
+			preloadTemplates()
 			this.load()
 		},
 		onPullDownRefresh() {
@@ -89,6 +91,7 @@
 					confirmText: '兑换',
 					success: (res) => {
 						if (!res.confirm) return
+						requestSubscribe(['EXCHANGE_EXPIRE'])
 						this.submit(g)
 					}
 				})

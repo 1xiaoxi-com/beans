@@ -36,6 +36,7 @@
 	import { getRechargePackages, createRechargeOrder, getRechargeOrder } from '@/api/wallet.js'
 	import { getAssets } from '@/api/member.js'
 	import { requirePhone } from '@/utils/phone.js'
+	import { preloadTemplates, requestSubscribe } from '@/utils/subscribe.js'
 
 	// 充值（PRD 7.5.1）：只支持按套餐充值；payEnabled 为 false（商户号未配置）时按钮置灰
 	export default {
@@ -46,7 +47,10 @@
 			// 未绑定手机号时先引导绑定（PRD 7.1 验收第 3 条）
 			requirePhone('充值')
 		},
-		onShow() { this.load() },
+		onShow() {
+			preloadTemplates()
+			this.load()
+		},
 		methods: {
 			money(value) { return Number(value || 0).toFixed(2) },
 			openAgreement() { uni.navigateTo({ url: '/pages/agreement/agreement?code=STORED' }) },
@@ -65,6 +69,7 @@
 				if (!requirePhone('充值')) return
 				if (!this.selected) return uni.showToast({ title: '请选择充值套餐', icon: 'none' })
 				if (!this.agreed) return uni.showToast({ title: '请先阅读并同意《储值协议》', icon: 'none' })
+				requestSubscribe(['RECHARGE'])
 				this.paying = true
 				try {
 					const order = await createRechargeOrder(this.selected)

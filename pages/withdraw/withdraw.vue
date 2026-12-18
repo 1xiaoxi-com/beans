@@ -33,6 +33,7 @@
 <script>
 	import { getWithdrawPreview, applyWithdraw, listWithdraw } from '@/api/wallet.js'
 	import { requirePhone } from '@/utils/phone.js'
+	import { preloadTemplates, requestSubscribe } from '@/utils/subscribe.js'
 
 	const STATUS = { PENDING: '审核中', PAYING: '打款中', COMPLETED: '已到账', REJECTED: '已驳回' }
 
@@ -49,7 +50,10 @@
 				return `申请提现 ¥${this.money(this.preview.withdrawable)}`
 			}
 		},
-		onShow() { this.load() },
+		onShow() {
+			preloadTemplates()
+			this.load()
+		},
 		methods: {
 			money(value) { return Number(value || 0).toFixed(2) },
 			openAgreement() { uni.navigateTo({ url: '/pages/agreement/agreement?code=STORED' }) },
@@ -64,6 +68,7 @@
 					content: `提现 ¥${this.money(this.preview.withdrawable)}。提现后剩余赠送金清零，并扣回相应的充值赠送积分。审核期间申请提现的金额会被冻结，其余余额仍可使用。`,
 					success: async (res) => {
 						if (!res.confirm) return
+						requestSubscribe(['WITHDRAW'])
 						this.submitting = true
 						try {
 							await applyWithdraw()

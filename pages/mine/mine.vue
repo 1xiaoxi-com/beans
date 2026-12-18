@@ -123,6 +123,7 @@
 	import { STORE } from '@/common/data.js'
 	import { authState, goLogin, setMember } from '@/utils/auth.js'
 	import { resolveUrl } from '@/utils/request.js'
+	import { preloadTemplates, requestSubscribe } from '@/utils/subscribe.js'
 	import { bindPhone, updateNickname, uploadAvatar } from '@/api/auth.js'
 	import { getAssets } from '@/api/member.js'
 	import { getUnread } from '@/api/message.js'
@@ -159,6 +160,7 @@
 			}
 		},
 		onShow() {
+			preloadTemplates()
 			this.loadAssets()
 			this.loadUnread()
 			this.loadStore()
@@ -177,7 +179,10 @@
 			async loadUnread() {
 				try { this.unread = (await getUnread()).unread } catch (e) {}
 			},
-			openService(s) { uni.navigateTo({ url: s.url }) },
+			openService(s) {
+				if (s.url === '/pages/code/code') requestSubscribe(['SETTLE'])
+				uni.navigateTo({ url: s.url })
+			},
 			goLogin,
 			goPoints() { uni.navigateTo({ url: '/pages/points/points' }) },
 			goBalance() { uni.navigateTo({ url: '/pages/balance/balance' }) },

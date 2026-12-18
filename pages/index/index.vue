@@ -178,6 +178,7 @@
 	import { authState } from '@/utils/auth.js'
 	import { resolveUrl } from '@/utils/request.js'
 	import { openLink } from '@/utils/nav.js'
+	import { preloadTemplates, requestSubscribe } from '@/utils/subscribe.js'
 
 	const CONTENT_CACHE_KEY = 'beanapp_home_content'
 	// 回到首页时超过该时长才重新拉取，避免频繁切 Tab 时重复请求
@@ -226,6 +227,7 @@
 			}
 		},
 		onShow() {
+			preloadTemplates()
 			if (Date.now() - this.loadedAt > REFRESH_INTERVAL) this.loadContent()
 			this.loadAssets()
 		},
@@ -265,7 +267,10 @@
 			// 套餐封面：后台传了就用传的，没传时按项目用默认图
 			packageCover(p) { return p.cover ? resolveUrl(p.cover) : (PACKAGE_COVERS[p.bizType] || PACKAGE_COVERS.BEAD) },
 			goPackages() { uni.navigateTo({ url: '/pages/packages/packages' }) },
-			goCode() { uni.navigateTo({ url: '/pages/code/code' }) },
+			goCode() {
+				requestSubscribe(['SETTLE'])
+				uni.navigateTo({ url: '/pages/code/code' })
+			},
 			goPoints() { uni.navigateTo({ url: '/pages/points/points' }) },
 			goBalance() { uni.navigateTo({ url: '/pages/balance/balance' }) },
 			goRecharge() { uni.navigateTo({ url: '/pages/recharge/recharge' }) },

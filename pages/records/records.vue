@@ -18,6 +18,7 @@
 			<view class="row"><text class="label">实际时长</text><text class="value">{{ minutesText(item.actualMinutes) }}</text></view>
 			<view class="row"><text class="label">支付渠道</text><text class="value">{{ channelText(item.payChannel) }}</text></view>
 			<view class="row" v-if="Number(item.deductAmount) > 0"><text class="label">储值扣款</text><text class="value">¥{{ Number(item.deductAmount).toFixed(2) }}</text></view>
+			<view class="row" v-if="Number(item.cashAmount) > 0"><text class="label">现场补差</text><text class="value">¥{{ Number(item.cashAmount).toFixed(2) }}</text></view>
 			<view class="row"><text class="label">消费单号</text><text class="value">{{ item.settleNo }}</text></view>
 			<text v-if="item.status === 'REVOKED'" class="revoked">该结算已撤销，储值扣款已退回，积分已冲回</text>
 		</view>
