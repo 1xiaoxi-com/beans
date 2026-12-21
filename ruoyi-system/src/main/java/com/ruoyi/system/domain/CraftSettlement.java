@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.ruoyi.common.annotation.Excel;
 import com.ruoyi.common.annotation.Sensitive;
 import com.ruoyi.common.core.domain.BaseEntity;
 import com.ruoyi.common.enums.DesensitizedType;
@@ -17,38 +18,62 @@ public class CraftSettlement extends BaseEntity
     public static final String STATUS_REVOKED = "REVOKED";
 
     private Long settleId;
+    @Excel(name = "消费单号")
     private String settleNo;
     private Long sessionId;
     private Long seatId;
+    @Excel(name = "台位")
     private String seatName;
     private Long memberId;
+    @Excel(name = "会员号")
     private String memberNo;
+    @Excel(name = "会员昵称")
     private String memberNickname;
     @Sensitive(desensitizedType = DesensitizedType.PHONE)
     private String memberPhone;
+    @Excel(name = "业务类型", readConverterExp = "BEAD=拼豆,NAIL=美甲")
     private String bizType;
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @Excel(name = "开台时间", dateFormat = "yyyy-MM-dd HH:mm:ss")
     private Date openTime;
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @Excel(name = "结算时间", dateFormat = "yyyy-MM-dd HH:mm:ss")
     private Date closeTime;
+    @Excel(name = "实际时长(分)")
     private Integer actualMinutes;
     private Long matchedPackageId;
+    @Excel(name = "系统匹配套餐")
     private String matchedPackageName;
+    @Excel(name = "是否改选", readConverterExp = "true=是,false=否")
     private Boolean changed;
+    @Excel(name = "改选原因")
     private String changeReason;
+    @Excel(name = "支付渠道", readConverterExp = "STORED=储值,MEITUAN=美团,DOUYIN=抖音,ONSITE=现场支付")
     private String payChannel;
+    @Excel(name = "储值价合计")
     private BigDecimal storedAmount;
+    @Excel(name = "余额扣款")
     private BigDecimal deductAmount;
+    @Excel(name = "现场补差")
     private BigDecimal cashAmount;
+    @Excel(name = "扣赠送金")
     private BigDecimal deductGift;
+    @Excel(name = "扣返利金")
     private BigDecimal deductRebate;
+    @Excel(name = "扣本金")
     private BigDecimal deductPrincipal;
+    @Excel(name = "发放积分")
     private Integer points;
+    @Excel(name = "不计分原因")
     private String noScoreReason;
+    @Excel(name = "状态", readConverterExp = "DONE=已完成,REVOKED=已撤销")
     private String status;
+    @Excel(name = "撤销人")
     private String revokeBy;
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @Excel(name = "撤销时间", dateFormat = "yyyy-MM-dd HH:mm:ss")
     private Date revokeTime;
+    @Excel(name = "撤销原因")
     private String revokeReason;
     private List<CraftSettlementItem> items;
 

@@ -3,6 +3,7 @@ package com.ruoyi.system.domain;
 import java.math.BigDecimal;
 import java.util.Date;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.ruoyi.common.annotation.Excel;
 import com.ruoyi.common.core.domain.BaseEntity;
 
 /** 充值订单，微信支付回调后入账。 */
@@ -15,19 +16,30 @@ public class CraftRechargeOrder extends BaseEntity
     public static final String CLOSED_STATUS = "CLOSED";
 
     private Long orderId;
+    @Excel(name = "充值单号")
     private String orderNo;
     private Long memberId;
+    @Excel(name = "会员号")
     private String memberNo;
+    @Excel(name = "会员昵称")
     private String memberNickname;
     private Long packageId;
+    @Excel(name = "实付金额")
     private BigDecimal amount;
+    @Excel(name = "赠送余额")
     private BigDecimal giftAmount;
+    @Excel(name = "赠送积分")
     private Integer giftPoints;
+    @Excel(name = "状态", readConverterExp = "PENDING=待支付,PAID=已支付,CLOSED=已关闭")
     private String status;
+    @Excel(name = "支付凭证/渠道")
     private String transactionId;
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @Excel(name = "支付时间", dateFormat = "yyyy-MM-dd HH:mm:ss")
     private Date payTime;
+    @Excel(name = "已提现退款")
     private BigDecimal refundedAmount;
+    @Excel(name = "已扣回积分")
     private Integer clawedPoints;
 
     public Long getOrderId() { return orderId; }

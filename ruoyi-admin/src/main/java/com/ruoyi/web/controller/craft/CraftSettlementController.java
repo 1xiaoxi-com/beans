@@ -2,6 +2,7 @@ package com.ruoyi.web.controller.craft;
 
 import java.util.List;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +16,7 @@ import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.system.domain.CraftSettleRequest;
 import com.ruoyi.system.domain.CraftSettlement;
 import com.ruoyi.system.service.ICraftSettlementService;
@@ -41,6 +43,15 @@ public class CraftSettlementController extends BaseController
     @PreAuthorize("@ss.hasPermi('craft:settle:list')")
     @GetMapping("/list")
     public TableDataInfo list(CraftSettlement settlement) { startPage(); List<CraftSettlement> list = settlementService.selectSettlementList(settlement); return getDataTable(list); }
+
+    @PreAuthorize("@ss.hasPermi('craft:settle:list')")
+    @Log(title = "消费单导出", businessType = BusinessType.EXPORT)
+    @PostMapping("/export")
+    public void export(HttpServletResponse response, CraftSettlement settlement)
+    {
+        List<CraftSettlement> list = settlementService.selectSettlementList(settlement);
+        new ExcelUtil<>(CraftSettlement.class).exportExcel(response, list, "消费单");
+    }
 
     @PreAuthorize("@ss.hasPermi('craft:settle:list')")
     @GetMapping("/{settleId}")

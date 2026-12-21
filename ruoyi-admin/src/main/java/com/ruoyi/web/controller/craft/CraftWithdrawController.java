@@ -1,6 +1,7 @@
 package com.ruoyi.web.controller.craft;
 
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +17,7 @@ import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.system.domain.CraftWithdraw;
 import com.ruoyi.system.service.ICraftWithdrawService;
 
@@ -32,6 +34,14 @@ public class CraftWithdrawController extends BaseController
     @PreAuthorize("@ss.hasPermi('craft:withdraw:list')")
     @GetMapping("/list")
     public TableDataInfo list(CraftWithdraw withdraw) { startPage(); return getDataTable(withdrawService.selectWithdrawList(withdraw)); }
+
+    @PreAuthorize("@ss.hasPermi('craft:withdraw:list')")
+    @Log(title = "提现申请导出", businessType = BusinessType.EXPORT)
+    @PostMapping("/export")
+    public void export(HttpServletResponse response, CraftWithdraw withdraw)
+    {
+        new ExcelUtil<>(CraftWithdraw.class).exportExcel(response, withdrawService.selectWithdrawList(withdraw), "提现申请");
+    }
 
     @PreAuthorize("@ss.hasPermi('craft:withdraw:list')")
     @GetMapping("/{withdrawId}")

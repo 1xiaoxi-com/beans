@@ -1,6 +1,7 @@
 package com.ruoyi.web.controller.craft;
 
 import java.util.Map;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -16,6 +17,7 @@ import com.ruoyi.common.core.controller.BaseController;
 import com.ruoyi.common.core.domain.AjaxResult;
 import com.ruoyi.common.core.page.TableDataInfo;
 import com.ruoyi.common.enums.BusinessType;
+import com.ruoyi.common.utils.poi.ExcelUtil;
 import com.ruoyi.system.domain.CraftRechargeOrder;
 import com.ruoyi.system.domain.CraftRechargePackage;
 import com.ruoyi.system.service.ICraftRechargeService;
@@ -50,6 +52,14 @@ public class CraftRechargeController extends BaseController
     @PreAuthorize("@ss.hasPermi('craft:recharge:list')")
     @GetMapping("/order/list")
     public TableDataInfo orderList(CraftRechargeOrder order) { startPage(); return getDataTable(rechargeService.selectOrderList(order)); }
+
+    @PreAuthorize("@ss.hasPermi('craft:recharge:list')")
+    @Log(title = "充值订单导出", businessType = BusinessType.EXPORT)
+    @PostMapping("/order/export")
+    public void exportOrders(HttpServletResponse response, CraftRechargeOrder order)
+    {
+        new ExcelUtil<>(CraftRechargeOrder.class).exportExcel(response, rechargeService.selectOrderList(order), "充值订单");
+    }
 
     @PreAuthorize("@ss.hasPermi('craft:recharge:add')")
     @Log(title = "门店线下代充", businessType = BusinessType.INSERT)

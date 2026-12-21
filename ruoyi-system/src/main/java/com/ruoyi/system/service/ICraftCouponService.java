@@ -1,0 +1,29 @@
+package com.ruoyi.system.service;
+
+import java.util.List;
+import java.util.Map;
+import com.ruoyi.system.domain.CraftCoupon;
+import com.ruoyi.system.domain.CraftMemberCoupon;
+
+public interface ICraftCouponService
+{
+    List<CraftCoupon> selectCouponList(CraftCoupon query);
+    CraftCoupon createCoupon(CraftCoupon coupon, String operator);
+    void updateCoupon(CraftCoupon coupon, String operator);
+    void deleteCoupon(Long couponId, String operator);
+
+    List<CraftMemberCoupon> selectMemberCouponList(CraftMemberCoupon query);
+    /** 门店定向发券给指定会员（如新客关怀/生日券/沉睡唤醒） */
+    CraftMemberCoupon grantToMember(Long couponId, Long memberId, String remark, String operator);
+    /** 门店输入券码核销 */
+    CraftMemberCoupon verifyByCode(String couponCode, String remark, String operator);
+
+    /** 小程序领券中心：展示所有上架优惠券及当前会员已领情况 */
+    List<Map<String, Object>> center(Long memberId);
+    /** 小程序会员自助领券 */
+    CraftMemberCoupon claim(Long memberId, Long couponId);
+    /** 小程序我的优惠券 */
+    List<CraftMemberCoupon> mine(Long memberId, String status);
+    /** 会员当前可用优惠券数量 */
+    int countUsable(Long memberId);
+}

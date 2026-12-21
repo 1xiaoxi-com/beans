@@ -14,6 +14,8 @@ public interface CraftStatsMapper
     /** 结算渠道：按天、按渠道 */
     List<Map<String, Object>> channelDaily(@Param("begin") Date begin, @Param("end") Date end);
     List<Map<String, Object>> channelSummary(@Param("begin") Date begin, @Param("end") Date end);
+    /** 经营收支与毛利参考（充值实收、混合补差、非储值参考、提现支出、采购支出） */
+    Map<String, Object> profitSummary(@Param("begin") Date begin, @Param("end") Date end);
 
     /** 套餐匹配：各套餐匹配次数、改选次数 */
     List<Map<String, Object>> packageMatch(@Param("begin") Date begin, @Param("end") Date end);

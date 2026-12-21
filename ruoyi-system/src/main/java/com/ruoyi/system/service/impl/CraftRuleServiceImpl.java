@@ -33,6 +33,7 @@ public class CraftRuleServiceImpl implements ICraftRuleService
         add(new Rule("craft.store.hours", "门店信息", "text", 1, 50));
         add(new Rule("craft.store.latitude", "门店信息", "decimal", -90, 90));
         add(new Rule("craft.store.longitude", "门店信息", "decimal", -180, 180));
+        add(new Rule("craft.store.serviceQr", "门店信息", "image", 0, 255));
         add(new Rule("craft.settle.minMinutes", "套餐匹配", "int", 0, 120));
         add(new Rule("craft.settle.graceMinutes", "套餐匹配", "int", 0, 120));
         add(new Rule("craft.invite.firstReward", "邀请返利", "money", 0, 1000));
@@ -174,6 +175,7 @@ public class CraftRuleServiceImpl implements ICraftRuleService
         store.put("hours", configService.selectConfigByKey("craft.store.hours"));
         store.put("latitude", toDecimal(configService.selectConfigByKey("craft.store.latitude")));
         store.put("longitude", toDecimal(configService.selectConfigByKey("craft.store.longitude")));
+        store.put("serviceQr", getOptional("craft.store.serviceQr"));
         return store;
     }
 
@@ -215,6 +217,9 @@ public class CraftRuleServiceImpl implements ICraftRuleService
                 }
                 catch (ServiceException e) { throw e; }
                 catch (Exception e) { throw new ServiceException(label + " 必须是合法的 JSON，格式如 {\"templateId\":\"模板ID\",\"data\":{\"thing1\":\"变量名\"}}"); }
+            }
+            case "image" -> {
+                if (value.length() > rule.max()) throw new ServiceException(label + " 路径不能超过 " + rule.max() + " 个字符");
             }
             default -> {
                 if (value.length() < rule.min() || value.length() > rule.max()) throw new ServiceException(label + " 长度必须在 " + rule.min() + " 到 " + rule.max() + " 个字符之间");

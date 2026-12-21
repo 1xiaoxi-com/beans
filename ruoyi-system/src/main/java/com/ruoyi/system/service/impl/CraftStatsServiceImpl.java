@@ -37,6 +37,7 @@ public class CraftStatsServiceImpl implements ICraftStatsService
         result.put("end", text(range[1]));
         result.put("summary", summary);
         result.put("daily", statsMapper.channelDaily(range[0], range[1]));
+        result.put("profit", statsMapper.profitSummary(range[0], range[1]));
         return result;
     }
 

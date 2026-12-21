@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.ruoyi.common.annotation.Excel;
 import com.ruoyi.common.annotation.Sensitive;
 import com.ruoyi.common.core.domain.BaseEntity;
 import com.ruoyi.common.enums.DesensitizedType;
@@ -20,26 +21,41 @@ public class CraftWithdraw extends BaseEntity
     public static final String STATUS_COMPLETED = "COMPLETED";
 
     private Long withdrawId;
+    @Excel(name = "提现单号")
     private String withdrawNo;
     private Long memberId;
+    @Excel(name = "会员号")
     private String memberNo;
+    @Excel(name = "会员昵称")
     private String memberNickname;
     @Sensitive(desensitizedType = DesensitizedType.PHONE)
     private String memberPhone;
+    @Excel(name = "本金余额")
     private BigDecimal principal;
+    @Excel(name = "扣回已用赠金")
     private BigDecimal giftUsed;
+    @Excel(name = "返利欠额")
     private BigDecimal rebateDebt;
+    @Excel(name = "清零赠金")
     private BigDecimal giftForfeit;
+    @Excel(name = "提现金额")
     private BigDecimal amount;
+    @Excel(name = "扣回积分")
     private Integer clawedPoints;
+    @Excel(name = "状态", readConverterExp = "PENDING=待审核,PAYING=打款中,COMPLETED=已完成,REJECTED=已驳回,CANCELLED=已撤回")
     private String status;
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @Excel(name = "申请时间", dateFormat = "yyyy-MM-dd HH:mm:ss")
     private Date applyTime;
+    @Excel(name = "审核人")
     private String reviewBy;
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @Excel(name = "审核时间", dateFormat = "yyyy-MM-dd HH:mm:ss")
     private Date reviewTime;
+    @Excel(name = "驳回原因")
     private String rejectReason;
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")
+    @Excel(name = "完成时间", dateFormat = "yyyy-MM-dd HH:mm:ss")
     private Date completeTime;
     private List<CraftWithdrawItem> items;
 

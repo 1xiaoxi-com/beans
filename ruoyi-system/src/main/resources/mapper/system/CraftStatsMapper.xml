@@ -16,10 +16,21 @@
     select pay_channel as channel, count(1) as total,
       sum(case when member_id is not null then 1 else 0 end) as memberCount,
       coalesce(sum(deduct_amount),0) as storedAmount,
+      coalesce(sum(cash_amount),0) as cashAmount,
       coalesce(sum(stored_amount),0) as packageAmount
     from craft_settlement
     where status='DONE' and create_time &gt;= #{begin} and create_time &lt; #{end}
     group by pay_channel
+  </select>
+  <select id="profitSummary" resultType="java.util.LinkedHashMap">
+    select
+      (select coalesce(sum(amount),0) from craft_recharge_order where status='PAID' and pay_time &gt;= #{begin} and pay_time &lt; #{end}) as rechargeIn,
+      (select coalesce(sum(cash_amount),0) from craft_settlement where status='DONE' and create_time &gt;= #{begin} and create_time &lt; #{end}) as cashDiffIn,
+      (select coalesce(sum(stored_amount),0) from craft_settlement where status='DONE' and pay_channel &lt;&gt; 'STORED' and create_time &gt;= #{begin} and create_time &lt; #{end}) as nonStoredRef,
+      (select coalesce(sum(amount),0) from craft_withdraw where status in ('PAYING','COMPLETED') and review_time &gt;= #{begin} and review_time &lt; #{end}) as withdrawOut,
+      (select coalesce(sum(total_amount),0) from craft_inbound where purchase_time &gt;= #{begin} and purchase_time &lt; #{end}) as inboundExpense,
+      (select coalesce(sum(case when store_type='CRAFT' then total_amount else 0 end),0) from craft_inbound where purchase_time &gt;= #{begin} and purchase_time &lt; #{end}) as craftExpense,
+      (select coalesce(sum(case when store_type='NAIL' then total_amount else 0 end),0) from craft_inbound where purchase_time &gt;= #{begin} and purchase_time &lt; #{end}) as nailExpense
   </select>
 
   <!-- 套餐匹配统计：各套餐被匹配次数、其中店员改选次数 -->

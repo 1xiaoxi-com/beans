@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ruoyi.system.mapper.CraftCouponMapper">
+  <resultMap id="CouponResult" type="com.ruoyi.system.domain.CraftCoupon">
+    <id property="couponId" column="coupon_id"/>
+    <result property="name" column="name"/>
+    <result property="type" column="type"/>
+    <result property="bizType" column="biz_type"/>
+    <result property="discountAmount" column="discount_amount"/>
+    <result property="discountRate" column="discount_rate"/>
+    <result property="minAmount" column="min_amount"/>
+    <result property="validDays" column="valid_days"/>
+    <result property="totalStock" column="total_stock"/>
+    <result property="claimedCount" column="claimed_count"/>
+    <result property="perLimit" column="per_limit"/>
+    <result property="status" column="status"/>
+    <result property="delFlag" column="del_flag"/>
+    <result property="remark" column="remark"/>
+    <result property="createBy" column="create_by"/>
+    <result property="createTime" column="create_time"/>
+    <result property="updateBy" column="update_by"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <resultMap id="MemberCouponResult" type="com.ruoyi.system.domain.CraftMemberCoupon">
+    <id property="memberCouponId" column="member_coupon_id"/>
+    <result property="couponId" column="coupon_id"/>
+    <result property="memberId" column="member_id"/>
+    <result property="memberNo" column="member_no"/>
+    <result property="memberNickname" column="member_nickname"/>
+    <result property="couponCode" column="coupon_code"/>
+    <result property="couponName" column="coupon_name"/>
+    <result property="type" column="type"/>
+    <result property="bizType" column="biz_type"/>
+    <result property="discountAmount" column="discount_amount"/>
+    <result property="discountRate" column="discount_rate"/>
+    <result property="minAmount" column="min_amount"/>
+    <result property="status" column="status"/>
+    <result property="claimTime" column="claim_time"/>
+    <result property="expireTime" column="expire_time"/>
+    <result property="usedTime" column="used_time"/>
+    <result property="verifyBy" column="verify_by"/>
+    <result property="verifyRemark" column="verify_remark"/>
+  </resultMap>
+
+  <select id="selectCouponList" parameterType="com.ruoyi.system.domain.CraftCoupon" resultMap="CouponResult">
+    select * from craft_coupon
+    <where>
+      and del_flag='0'
+      <if test="name != null and name != ''">and name like concat('%',#{name},'%')</if>
+      <if test="type != null and type != ''">and type=#{type}</if>
+      <if test="bizType != null and bizType != ''">and biz_type=#{bizType}</if>
+      <if test="status != null and status != ''">and status=#{status}</if>
+    </where>
+    order by coupon_id desc
+  </select>
+
+  <select id="selectActiveCoupons" resultMap="CouponResult">
+    select * from craft_coupon where del_flag='0' and status='0' order by coupon_id desc
+  </select>
+
+  <select id="selectCouponById" resultMap="CouponResult">
+    select * from craft_coupon where coupon_id=#{couponId} and del_flag='0'
+  </select>
+
+  <select id="selectCouponForUpdate" resultMap="CouponResult">
+    select * from craft_coupon where coupon_id=#{couponId} and del_flag='0' for update
+  </select>
+
+  <insert id="insertCoupon" parameterType="com.ruoyi.system.domain.CraftCoupon" useGeneratedKeys="true" keyProperty="couponId">
+    insert into craft_coupon(name,type,biz_type,discount_amount,discount_rate,min_amount,valid_days,total_stock,claimed_count,per_limit,status,del_flag,remark,create_by,create_time)
+    values(#{name},#{type},#{bizType},#{discountAmount},#{discountRate},#{minAmount},#{validDays},#{totalStock},0,#{perLimit},#{status},'0',coalesce(#{remark},''),#{createBy},sysdate())
+  </insert>
+
+  <update id="updateCoupon" parameterType="com.ruoyi.system.domain.CraftCoupon">
+    update craft_coupon
+    set name=#{name},type=#{type},biz_type=#{bizType},discount_amount=#{discountAmount},discount_rate=#{discountRate},min_amount=#{minAmount},
+        valid_days=#{validDays},total_stock=#{totalStock},per_limit=#{perLimit},status=#{status},remark=coalesce(#{remark},''),update_by=#{updateBy},update_time=sysdate()
+    where coupon_id=#{couponId} and del_flag='0'
+  </update>
+
+  <update id="softDeleteCoupon">
+    update craft_coupon set del_flag='1',update_by=#{updateBy},update_time=sysdate() where coupon_id=#{couponId} and del_flag='0'
+  </update>
+
+  <update id="incrementClaimed">
+    update craft_coupon set claimed_count=claimed_count+1 where coupon_id=#{couponId} and del_flag='0' and (total_stock=0 or claimed_count&lt;total_stock)
+  </update>
+
+  <select id="countMemberClaimed" resultType="int">
+    select count(1) from craft_member_coupon where coupon_id=#{couponId} and member_id=#{memberId}
+  </select>
+
+  <select id="countMemberUsable" resultType="int">
+    select count(1) from craft_member_coupon where member_id=#{memberId} and status='UNUSED' and expire_time&gt;#{now}
+  </select>
+
+  <insert id="insertMemberCoupon" parameterType="com.ruoyi.system.domain.CraftMemberCoupon" useGeneratedKeys="true" keyProperty="memberCouponId">
+    insert into craft_member_coupon(coupon_id,member_id,coupon_code,coupon_name,type,biz_type,discount_amount,discount_rate,min_amount,status,claim_time,expire_time,verify_remark)
+    values(#{couponId},#{memberId},#{couponCode},#{couponName},#{type},#{bizType},#{discountAmount},#{discountRate},#{minAmount},'UNUSED',#{claimTime},#{expireTime},coalesce(#{verifyRemark},''))
+  </insert>
+
+  <select id="selectMemberCouponList" parameterType="com.ruoyi.system.domain.CraftMemberCoupon" resultMap="MemberCouponResult">
+    select mc.*,m.member_no,m.nickname as member_nickname
+    from craft_member_coupon mc join craft_member m on m.member_id=mc.member_id
+    <where>
+      <if test="couponId != null">and mc.coupon_id=#{couponId}</if>
+      <if test="memberId != null">and mc.member_id=#{memberId}</if>
+      <if test="memberNo != null and memberNo != ''">and m.member_no=#{memberNo}</if>
+      <if test="couponCode != null and couponCode != ''">and mc.coupon_code=#{couponCode}</if>
+      <if test="status != null and status != ''">and mc.status=#{status}</if>
+    </where>
+    order by mc.member_coupon_id desc
+  </select>
+
+  <select id="selectMemberCouponByCodeForUpdate" resultMap="MemberCouponResult">
+    select mc.*,m.member_no,m.nickname as member_nickname
+    from craft_member_coupon mc join craft_member m on m.member_id=mc.member_id
+    where mc.coupon_code=#{couponCode} for update
+  </select>
+
+  <update id="markUsed">
+    update craft_member_coupon set status='USED',used_time=#{usedTime},verify_by=#{verifyBy},verify_remark=coalesce(#{verifyRemark},verify_remark)
+    where member_coupon_id=#{memberCouponId} and status='UNUSED'
+  </update>
+
+  <update id="expireOverdue">
+    update craft_member_coupon set status='EXPIRED' where status='UNUSED' and expire_time&lt;=#{now}
+  </update>
+</mapper>
