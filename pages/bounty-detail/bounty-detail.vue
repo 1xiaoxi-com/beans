@@ -103,6 +103,12 @@
 			</view>
 		</view>
 
+		<!-- 悬赏客服帮助入口 -->
+		<view class="cs-card">
+			<text class="cs-text">对悬赏规则、寄存或验收有疑问？</text>
+			<button class="cs-btn" open-type="contact">联系门店客服</button>
+		</view>
+
 		<view class="footer-space"></view>
 
 		<!-- 操作栏：按身份和状态显示 -->
@@ -429,6 +435,18 @@
 	.ruling { display: block; margin-top: 14rpx; padding: 16rpx 20rpx; font-size: 24rpx; line-height: 36rpx; color: $c-text; background: $c-fill; border-radius: 16rpx; }
 
 	.footer-space { height: 180rpx; }
+	.cs-card { margin: 24rpx; padding: 22rpx 28rpx; @include card; display: flex; align-items: center; justify-content: space-between; gap: 16rpx; }
+	.cs-text { font-size: 24rpx; color: $c-sub; }
+	.cs-btn {
+		@include btn-reset;
+		flex-shrink: 0;
+		height: 60rpx; line-height: 60rpx; padding: 0 26rpx;
+		font-size: 24rpx; font-weight: 600; color: $c-primary;
+		background: $c-primary-soft;
+		border-radius: 30rpx;
+
+		&::after { border: none; }
+	}
 	.bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 20rpx 24rpx calc(20rpx + env(safe-area-inset-bottom)); background: #fff; display: flex; gap: 16rpx; box-shadow: 0 -6rpx 24rpx rgba(31, 78, 150, .08); }
 	.bar-btn {
 		@include btn-reset;

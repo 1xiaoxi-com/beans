@@ -82,6 +82,14 @@
 
 		<!-- 门店相关 -->
 		<view class="menu">
+			<view class="menu-item" hover-class="menu-item-hover" @tap="goCoupons">
+				<view class="menu-icon" style="background:#FFF1F0;">
+					<uni-icons type="gift-filled" size="18" color="#FF4D4F"></uni-icons>
+				</view>
+				<text class="menu-label">我的优惠券 / 领券中心</text>
+				<text v-if="usableCoupons" class="menu-value" style="color:#FF4D4F;font-weight:600;">{{ usableCoupons }} 张可用</text>
+				<uni-icons type="right" size="14" color="#C0C6CF"></uni-icons>
+			</view>
 			<view class="menu-item" hover-class="menu-item-hover" @tap="goBooking">
 				<view class="menu-icon" style="background:#EAF3FF;">
 					<uni-icons type="calendar-filled" size="18" color="#007AFF"></uni-icons>
@@ -100,8 +108,24 @@
 				<view class="menu-icon" style="background:#FFF4E0;">
 					<uni-icons type="phone-filled" size="18" color="#FF9500"></uni-icons>
 				</view>
-				<text class="menu-label">联系门店</text>
+				<text class="menu-label">电话联系门店</text>
 				<text class="menu-value">{{ store.phone }}</text>
+			</view>
+			<button class="menu-item contact-btn" hover-class="menu-item-hover" open-type="contact">
+				<view class="menu-icon" style="background:#E6F7FF;">
+					<uni-icons type="chat-filled" size="18" color="#1677FF"></uni-icons>
+				</view>
+				<text class="menu-label">微信在线客服</text>
+				<text class="menu-value">文字/发图咨询</text>
+				<uni-icons type="right" size="14" color="#C0C6CF"></uni-icons>
+			</button>
+			<view v-if="store.serviceQr" class="menu-item" hover-class="menu-item-hover" @tap="openServiceQr">
+				<view class="menu-icon" style="background:#E9FBEF;">
+					<uni-icons type="weixin" size="18" color="#07C160"></uni-icons>
+				</view>
+				<text class="menu-label">添加店长微信</text>
+				<text class="menu-value">长按识别二维码</text>
+				<uni-icons type="right" size="14" color="#C0C6CF"></uni-icons>
 			</view>
 		</view>
 
@@ -127,6 +151,7 @@
 	import { bindPhone, updateNickname, uploadAvatar } from '@/api/auth.js'
 	import { getAssets } from '@/api/member.js'
 	import { getUnread } from '@/api/message.js'
+	import { getUsableCouponCount } from '@/api/coupon.js'
 	import { getHomeContent } from '@/api/home.js'
 
 	export default {
@@ -136,6 +161,7 @@
 				store: STORE,
 				assets: { points: 0, frozenPoints: 0, balance: 0, principal: 0, gift: 0, rebate: 0, withdrawable: 0 },
 				unread: 0,
+				usableCoupons: 0,
 				binding: false,
 				// 个人入口（PRD 7.11）；unread 为 true 的一项在图标上显示未读消息数
 				services: [
@@ -163,6 +189,7 @@
 			preloadTemplates()
 			this.loadAssets()
 			this.loadUnread()
+			this.loadCoupons()
 			this.loadStore()
 		},
 		methods: {
@@ -179,6 +206,10 @@
 			async loadUnread() {
 				try { this.unread = (await getUnread()).unread } catch (e) {}
 			},
+			async loadCoupons() {
+				try { this.usableCoupons = (await getUsableCouponCount()).usable || 0 } catch (e) {}
+			},
+			goCoupons() { uni.navigateTo({ url: '/pages/coupons/coupons' }) },
 			openService(s) {
 				if (s.url === '/pages/code/code') requestSubscribe(['SETTLE'])
 				uni.navigateTo({ url: s.url })
@@ -239,7 +270,11 @@
 					scale: 16
 				})
 			},
-			callPhone() { uni.makePhoneCall({ phoneNumber: this.store.phone }) }
+			callPhone() { uni.makePhoneCall({ phoneNumber: this.store.phone }) },
+			openServiceQr() {
+				const url = resolveUrl(this.store.serviceQr)
+				if (url) uni.previewImage({ urls: [url], current: url })
+			}
 		}
 	}
 </script>
@@ -415,8 +450,18 @@
 			border-radius: 20rpx;
 			display: flex; align-items: center; justify-content: center;
 		}
-		&-label { flex: 1; font-size: 28rpx; color: $c-title; }
+		&-label { flex: 1; font-size: 28rpx; color: $c-title; text-align: left; }
 		&-value { font-size: 24rpx; color: $c-sub; }
+	}
+	.contact-btn {
+		margin: 0;
+		width: 100%;
+		background: transparent;
+		border-radius: 0;
+		line-height: normal;
+		border-top: 1rpx solid $c-line;
+
+		&::after { border: none; }
 	}
 
 	.agreements {
