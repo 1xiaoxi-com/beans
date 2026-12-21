@@ -23,6 +23,9 @@
     </el-form>
 
     <el-row :gutter="10" class="mb8">
+      <el-col :span="1.5">
+        <el-button type="warning" plain icon="Download" @click="handleExport" v-hasPermi="['craft:settle:list']">导出 Excel</el-button>
+      </el-col>
       <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
     </el-row>
 
@@ -102,6 +105,11 @@ function getList() {
 }
 function handleQuery() { queryParams.pageNum = 1; getList() }
 function resetQuery() { dateRange.value = []; packageId.value = undefined; proxy.resetForm('queryRef'); handleQuery() }
+function handleExport() {
+  const query = proxy.addDateRange({ ...queryParams }, dateRange.value)
+  if (packageId.value) query['params[packageId]'] = packageId.value
+  proxy.download('craft/settle/export', query, `消费单_${new Date().getTime()}.xlsx`)
+}
 function handleRevoke(row) {
   const cashNote = Number(row.cashAmount) > 0 ? `；该单含现场补差价 ¥${money(row.cashAmount)}，请线下另行退还顾客` : ''
   proxy.$prompt(`撤销后储值扣款按原明细退回，积分和邀请返利冲回（不足时允许为负）${cashNote}。消费单：${row.settleNo}`, '撤销结算', {

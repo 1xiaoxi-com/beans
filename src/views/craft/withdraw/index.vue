@@ -15,6 +15,9 @@
       </el-form-item>
     </el-form>
     <el-row :gutter="10" class="mb8">
+      <el-col :span="1.5">
+        <el-button type="warning" plain icon="Download" @click="handleExport" v-hasPermi="['craft:withdraw:list']">导出 Excel</el-button>
+      </el-col>
       <el-col :span="1.5"><span class="list-tip">审核期间申请金额冻结。审核通过后按充值订单从新到旧分摊，1 年内的订单自动发起微信原路退款；退款失败可重试，或改为线下转账后登记</span></el-col>
       <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
     </el-row>
@@ -113,6 +116,9 @@ function statusMeta(value) { return STATUS.find(s => s.value === value) || { lab
 function getList() { loading.value = true; listWithdraw(proxy.addDateRange({ ...queryParams }, dateRange.value)).then(res => { list.value = res.rows; total.value = res.total }).finally(() => loading.value = false) }
 function handleQuery() { queryParams.pageNum = 1; getList() }
 function resetQuery() { dateRange.value = []; proxy.resetForm('queryRef'); handleQuery() }
+function handleExport() {
+  proxy.download('craft/withdraw/export', proxy.addDateRange({ ...queryParams }, dateRange.value), `提现申请_${new Date().getTime()}.xlsx`)
+}
 function handleApprove(row) {
   proxy.$modal.confirm(`确定通过 ${row.memberNickname || '微信用户'} 的提现申请吗？通过后会扣除本金、清零剩余赠送金，并按比例扣回充值赠送积分，不可撤销。审核时按会员最新余额重新计算提现金额。`)
     .then(() => approveWithdraw(row.withdrawId)).then(() => { proxy.$modal.msgSuccess('已通过，微信原路退款已发起；线下转账的明细请展开登记'); getList() }).catch(() => {})

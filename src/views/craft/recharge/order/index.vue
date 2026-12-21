@@ -19,6 +19,9 @@
       <el-col :span="1.5">
         <el-button type="primary" plain icon="Plus" @click="openOfflineDialog" v-hasPermi="['craft:recharge:add']">门店代充</el-button>
       </el-col>
+      <el-col :span="1.5">
+        <el-button type="warning" plain icon="Download" @click="handleExport" v-hasPermi="['craft:recharge:list']">导出 Excel</el-button>
+      </el-col>
       <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
     </el-row>
 
@@ -93,6 +96,9 @@ function statusMeta(value) { return STATUS.find(s => s.value === value) || { lab
 function getList() { loading.value = true; listRechargeOrder(proxy.addDateRange({ ...queryParams }, dateRange.value)).then(res => { list.value = res.rows; total.value = res.total }).finally(() => loading.value = false) }
 function handleQuery() { queryParams.pageNum = 1; getList() }
 function resetQuery() { dateRange.value = []; proxy.resetForm('queryRef'); handleQuery() }
+function handleExport() {
+  proxy.download('craft/recharge/order/export', proxy.addDateRange({ ...queryParams }, dateRange.value), `充值订单_${new Date().getTime()}.xlsx`)
+}
 
 async function openOfflineDialog() {
   Object.assign(offlineForm, { member: null, packageId: null, payMethod: '微信收款码', remark: '' })

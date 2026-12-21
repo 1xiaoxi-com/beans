@@ -4,6 +4,7 @@
       <div class="bar">
         <el-date-picker v-model="dateRange" type="daterange" value-format="YYYY-MM-DD" start-placeholder="开始日期" end-placeholder="结束日期" :clearable="false" />
         <el-button type="primary" icon="Search" @click="load">查询</el-button>
+        <el-button type="warning" plain icon="Download" @click="exportCsv">导出报表 CSV</el-button>
         <span class="tip">默认最近 30 天，按门店本地日期统计</span>
       </div>
     </el-card>
@@ -13,6 +14,16 @@
         <el-card shadow="never" class="stat">
           <div class="stat-label">{{ c.label }}</div>
           <div class="stat-value">{{ c.value }}</div>
+          <div class="stat-sub">{{ c.sub }}</div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <el-row :gutter="16" class="mb16">
+      <el-col :span="6" v-for="c in profitCards" :key="c.label">
+        <el-card shadow="never" class="stat">
+          <div class="stat-label">{{ c.label }}</div>
+          <div class="stat-value" :class="c.cls">{{ c.value }}</div>
           <div class="stat-sub">{{ c.sub }}</div>
         </el-card>
       </el-col>
@@ -52,6 +63,7 @@ const loading = ref(false)
 const dateRange = ref(defaultRange())
 const summary = ref([])
 const daily = ref([])
+const profit = ref({})
 
 function defaultRange() {
   const end = new Date()
@@ -75,11 +87,41 @@ const cards = computed(() => {
   ]
 })
 
+const profitCards = computed(() => {
+  const p = profit.value || {}
+  const rechargeIn = Number(p.rechargeIn || 0)
+  const cashDiffIn = Number(p.cashDiffIn || 0)
+  const nonStoredRef = Number(p.nonStoredRef || 0)
+  const withdrawOut = Number(p.withdrawOut || 0)
+  const inboundExpense = Number(p.inboundExpense || 0)
+  const netRevenue = rechargeIn + cashDiffIn + nonStoredRef - withdrawOut
+  const grossProfit = netRevenue - inboundExpense
+  return [
+    { label: '净现金流入参考', value: money(netRevenue), sub: `充值 ${money(rechargeIn)} + 补差 ${money(cashDiffIn)} + 非储值 ${money(nonStoredRef)} − 提现 ${money(withdrawOut)}` },
+    { label: '期间采购总支出', value: money(inboundExpense), sub: `手作 ${money(p.craftExpense)} · 美甲 ${money(p.nailExpense)}` },
+    { label: '期间参考毛利', value: money(grossProfit), cls: grossProfit >= 0 ? 'ok' : 'bad', sub: '净现金流入 − 采购支出（不含房租人工）' },
+    { label: '期间提现退款支出', value: money(withdrawOut), sub: '打款中与已完成提现合计' }
+  ]
+})
+
 function load() {
   loading.value = true
   getChannel(dateRange.value[0], dateRange.value[1])
-    .then(res => { summary.value = res.data.summary; daily.value = res.data.daily })
+    .then(res => { summary.value = res.data.summary; daily.value = res.data.daily; profit.value = res.data.profit || {} })
     .finally(() => { loading.value = false })
+}
+
+function exportCsv() {
+  const headers = ['日期', '支付渠道', '开台数', '关联会员数', '关联会员率', '储值扣款金额']
+  const rows = daily.value.map(r => [r.day, CHANNEL[r.channel] || r.channel, r.total, r.memberCount, percent(r.memberCount, r.total), Number(r.storedAmount || 0).toFixed(2)])
+  const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `经营渠道与收支统计_${dateRange.value[0]}_${dateRange.value[1]}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
 }
 load()
 </script>
@@ -90,5 +132,7 @@ load()
 .tip { color: var(--el-text-color-secondary); font-size: 12px; }
 .stat-label { color: var(--el-text-color-secondary); font-size: 13px; }
 .stat-value { margin: 6px 0 4px; font-size: 24px; font-weight: 600; color: var(--el-text-color-primary); }
+.stat-value.ok { color: #67c23a; }
+.stat-value.bad { color: #f56c6c; }
 .stat-sub { color: var(--el-text-color-placeholder); font-size: 12px; }
 </style>
