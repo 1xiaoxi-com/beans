@@ -44,8 +44,12 @@ public class CraftBalanceServiceImpl implements ICraftBalanceService
     @Override
     public BigDecimal spendable(CraftBalanceAccount account)
     {
-        // 提现审核中冻结的本金不能消费（第三期）
-        return account.getPrincipal().subtract(account.getWithdrawFrozen()).add(account.getGift()).add(account.getRebate());
+        // 提现审核/打款期间锁定本金与赠送金，仅未冻结的返利金可继续消费
+        if (account.getWithdrawFrozen() != null && account.getWithdrawFrozen().signum() > 0)
+        {
+            return account.getRebate().max(BigDecimal.ZERO);
+        }
+        return account.getPrincipal().add(account.getGift()).add(account.getRebate()).max(BigDecimal.ZERO);
     }
 
     /** 必须在调用方事务内执行：扣款与消费单同时成功或同时回滚。 */
@@ -58,14 +62,31 @@ public class CraftBalanceServiceImpl implements ICraftBalanceService
         if (existing != null) return existing;
         balanceMapper.insertAccountIfAbsent(memberId);
         CraftBalanceAccount account = balanceMapper.selectAccountForUpdate(memberId);
-        if (spendable(account).compareTo(amount) < 0) throw new ServiceException("余额不足，当前可用余额 " + spendable(account).setScale(2) + " 元");
-        BigDecimal remaining = amount;
-        // 赠送金 → 返利金 → 本金：先用掉不可提现的部分
-        BigDecimal fromGift = remaining.min(account.getGift().max(BigDecimal.ZERO));
-        remaining = remaining.subtract(fromGift);
-        BigDecimal fromRebate = remaining.min(account.getRebate().max(BigDecimal.ZERO));
-        remaining = remaining.subtract(fromRebate);
-        BigDecimal fromPrincipal = remaining;
+        BigDecimal fromRebate;
+        BigDecimal fromPrincipal;
+        BigDecimal fromGift;
+        if (account.getWithdrawFrozen() != null && account.getWithdrawFrozen().signum() > 0)
+        {
+            BigDecimal rebateAvail = account.getRebate().max(BigDecimal.ZERO);
+            if (rebateAvail.compareTo(amount) < 0)
+            {
+                throw new ServiceException("提现审核中，本金与赠送金暂不可消费（当前可用返利金 " + rebateAvail.setScale(2, RoundingMode.HALF_UP) + " 元）");
+            }
+            fromRebate = amount;
+            fromPrincipal = BigDecimal.ZERO;
+            fromGift = BigDecimal.ZERO;
+        }
+        else
+        {
+            if (spendable(account).compareTo(amount) < 0) throw new ServiceException("余额不足，当前可用余额 " + spendable(account).setScale(2, RoundingMode.HALF_UP) + " 元");
+            BigDecimal remaining = amount;
+            // 返利金 → 本金 → 赠送金：优先消费返利金与实付本金，最后消费赠送金；提现时直接退剩余本金并清零剩余赠送金，避免历史赠送金累账
+            fromRebate = remaining.min(account.getRebate().max(BigDecimal.ZERO));
+            remaining = remaining.subtract(fromRebate);
+            fromPrincipal = remaining.min(account.getPrincipal().max(BigDecimal.ZERO));
+            remaining = remaining.subtract(fromPrincipal);
+            fromGift = remaining;
+        }
         return write(account, bizType, bizNo, fromPrincipal.negate(), fromGift.negate(), fromRebate.negate(), title, operator, null);
     }
 
@@ -95,7 +116,7 @@ public class CraftBalanceServiceImpl implements ICraftBalanceService
     public BigDecimal withdrawable(CraftBalanceAccount account)
     {
         BigDecimal rebateDebt = account.getRebate().signum() < 0 ? account.getRebate().negate() : BigDecimal.ZERO;
-        return account.getPrincipal().subtract(account.getGiftUsed()).subtract(rebateDebt).max(BigDecimal.ZERO);
+        return account.getPrincipal().subtract(rebateDebt).max(BigDecimal.ZERO);
     }
 
     @Override
@@ -119,11 +140,8 @@ public class CraftBalanceServiceImpl implements ICraftBalanceService
         BigDecimal principalAfter = account.getPrincipal().add(p);
         BigDecimal giftAfter = account.getGift().add(g);
         BigDecimal rebateAfter = account.getRebate().add(r);
-        // 已使用赠送金：消费扣掉的赠送金累加，撤销退回的赠送金扣减，第三期提现时据此扣回（PRD 7.5.2 第 3 条）
-        BigDecimal giftUsed = account.getGiftUsed();
-        if (BIZ_SETTLE.equals(bizType)) giftUsed = giftUsed.add(g.negate());
-        else if (BIZ_SETTLE_REVOKE.equals(bizType)) giftUsed = giftUsed.subtract(g).max(BigDecimal.ZERO);
-        if (balanceMapper.updateAccount(account.getMemberId(), principalAfter, giftAfter, rebateAfter, giftUsed, account.getVersion()) != 1)
+        // 消费顺序改为 返利金 → 本金 → 赠送金，不再累计已使用赠送金（始终归零，保留列以兼容历史记录）
+        if (balanceMapper.updateAccount(account.getMemberId(), principalAfter, giftAfter, rebateAfter, BigDecimal.ZERO, account.getVersion()) != 1)
         {
             throw new ServiceException("余额账户已变化，请重试");
         }

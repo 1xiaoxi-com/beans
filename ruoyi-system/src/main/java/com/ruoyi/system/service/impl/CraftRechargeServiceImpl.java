@@ -104,9 +104,11 @@ public class CraftRechargeServiceImpl implements ICraftRechargeService
         if (!payGateway.isEnabled()) throw new ServiceException("在线充值暂未开放，请到店充值");
         CraftMember member = memberMapper.selectMemberById(memberId);
         if (member == null || CraftMember.STATUS_DISABLED.equals(member.getStatus())) throw new ServiceException("会员不存在或已停用");
+        if (withdrawMapper.countOpenByMember(memberId) > 0) throw new ServiceException("该会员有正在处理的提现申请，请等待提现完成或驳回后再代充");
         // 充值前必须绑定手机号（PRD 7.1 第 3 条）
         if (member.getPhone() == null || member.getPhone().isEmpty()) throw new ServiceException("充值前请先绑定手机号");
         if (member.getOpenid() == null || member.getOpenid().isEmpty()) throw new ServiceException("账号信息异常，请重新登录");
+        if (withdrawMapper.countOpenByMember(memberId) > 0) throw new ServiceException("您有正在处理的提现申请，请等待完成或撤回后再充值");
         CraftRechargePackage pkg = packageId == null ? null : rechargeMapper.selectPackageById(packageId);
         Date now = new Date();
         // 金额和赠送一律取服务端套餐，不信任前端
@@ -182,6 +184,7 @@ public class CraftRechargeServiceImpl implements ICraftRechargeService
         String method = payMethod == null || payMethod.isBlank() ? "现场收款" : payMethod.trim();
         CraftMember member = memberMapper.selectMemberById(memberId);
         if (member == null || CraftMember.STATUS_DISABLED.equals(member.getStatus())) throw new ServiceException("会员不存在或已停用");
+        if (withdrawMapper.countOpenByMember(memberId) > 0) throw new ServiceException("该会员有正在处理的提现申请，请等待提现完成或驳回后再代充");
         CraftRechargePackage pkg = rechargeMapper.selectPackageById(packageId);
         Date now = new Date();
         if (pkg == null || !"0".equals(pkg.getStatus())

@@ -82,7 +82,7 @@ public class CraftWithdrawServiceImpl implements ICraftWithdrawService
         int currentPoints = pointsService.getAccount(memberId).getAvailable();
         Map<String, Object> result = new HashMap<>();
         result.put("principal", account.getPrincipal());
-        result.put("giftUsed", account.getGiftUsed());
+        result.put("giftUsed", BigDecimal.ZERO);
         result.put("rebateDebt", rebateDebt(account));
         result.put("giftForfeit", account.getGift());
         result.put("withdrawable", withdrawable);
@@ -130,7 +130,7 @@ public class CraftWithdrawServiceImpl implements ICraftWithdrawService
         withdraw.setWithdrawNo("W" + DateUtils.dateTimeNow(DateUtils.YYYYMMDDHHMMSS) + String.format("%04d", ThreadLocalRandom.current().nextInt(10000)));
         withdraw.setMemberId(memberId);
         withdraw.setPrincipal(account.getPrincipal());
-        withdraw.setGiftUsed(account.getGiftUsed());
+        withdraw.setGiftUsed(BigDecimal.ZERO);
         withdraw.setRebateDebt(rebateDebt(account));
         withdraw.setGiftForfeit(account.getGift());
         withdraw.setAmount(amount);
@@ -166,17 +166,19 @@ public class CraftWithdrawServiceImpl implements ICraftWithdrawService
         BigDecimal frozen = withdraw.getAmount();
         CraftBalanceAccount account = balanceMapper.selectAccountForUpdate(memberId);
 
-        // 审核时按最新账户重算：申请后会员可能又用掉了赠送金或返利被冲回，可提现金额只会按最新值和冻结额取小
-        BigDecimal giftUsed = account.getGiftUsed();
+        // 审核时按最新账户重算：若期间返利被冲回导致欠额，可提现金额按最新值和冻结额取小
         BigDecimal debt = rebateDebt(account);
         BigDecimal amount = balanceService.withdrawable(account).min(frozen);
         if (amount.signum() <= 0) throw new ServiceException("该会员当前已没有可提现的本金，请驳回此申请");
         BigDecimal giftForfeit = account.getGift();
 
-        // 余额结算（PRD 7.5.2 第 3 条）：本金扣除提现金额、扣回已使用赠送金、抵扣返利金欠额；剩余赠送金清零；返利金欠额清零
-        BigDecimal principalChange = amount.add(giftUsed).add(debt).negate();
+        // 余额结算：本金扣除提现金额及返利金欠额；剩余赠送金清零；返利金欠额清零
+        BigDecimal principalChange = amount.add(debt).negate();
+        StringBuilder note = new StringBuilder("提现 ").append(amount.setScale(2, RoundingMode.HALF_UP)).append(" 元");
+        if (debt.signum() > 0) note.append("，抵扣返利金欠额 ").append(debt.setScale(2, RoundingMode.HALF_UP)).append(" 元");
+        if (giftForfeit.signum() > 0) note.append("，清零剩余赠送金 ").append(giftForfeit.setScale(2, RoundingMode.HALF_UP)).append(" 元");
         balanceService.change(memberId, ICraftBalanceService.BIZ_WITHDRAW, withdraw.getWithdrawNo(), principalChange, giftForfeit.negate(), debt,
-                "本金提现", operator, "提现 " + amount.setScale(2) + " 元，扣回已用赠送金 " + giftUsed.setScale(2) + " 元，抵扣返利金欠额 " + debt.setScale(2) + " 元", false);
+                "本金提现", operator, note.toString(), false);
         balanceService.settleWithdraw(memberId, frozen);
 
         // 按支付时间从新到旧分摊到充值订单（PRD 7.5.2 第 4、6 条）
@@ -225,7 +227,7 @@ public class CraftWithdrawServiceImpl implements ICraftWithdrawService
         }
 
         withdraw.setAmount(amount);
-        withdraw.setGiftUsed(giftUsed);
+        withdraw.setGiftUsed(BigDecimal.ZERO);
         withdraw.setRebateDebt(debt);
         withdraw.setGiftForfeit(giftForfeit);
         withdraw.setPrincipal(account.getPrincipal());
