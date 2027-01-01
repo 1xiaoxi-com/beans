@@ -94,7 +94,7 @@ public class CraftBountyServiceImpl implements ICraftBountyService
         Date now = new Date();
         fillDraft(b, draft, member, now);
         b.setPublisherId(memberId);
-        b.setBountyNo("B" + DateUtils.dateTimeNow(DateUtils.YYYYMMDDHHMMSS) + String.format("%04d", ThreadLocalRandom.current().nextInt(10000)));
+        b.setBountyNo(newBountyNo());
         b.setCreateTime(now);
         b.setStatus(CraftBounty.REVIEWING);
 
@@ -120,6 +120,8 @@ public class CraftBountyServiceImpl implements ICraftBountyService
         }
         Date now = new Date();
         fillDraft(b, draft, member, now);
+        // 重新生成悬赏单号：避免复用旧单号命中积分流水幂等键而跳过冻结积分
+        b.setBountyNo(newBountyNo());
         b.setUpdateTime(now);
         if (bountyMapper.resubmitBounty(b) != 1) throw new ServiceException("悬赏状态已变化，请刷新重试");
         pointsService.changeWithFrozen(memberId, ICraftPointsService.BIZ_BOUNTY_FREEZE, b.getBountyNo(), -b.getReward(), b.getReward(),
@@ -134,6 +136,10 @@ public class CraftBountyServiceImpl implements ICraftBountyService
     {
         CraftBounty b = lockAs(bountyId, memberId, PUBLISHER);
         if (!CraftBounty.MAKING.equals(b.getStatus())) throw new ServiceException("只有制作中的悬赏可以超期收回");
+        if (CraftBounty.MATERIAL_PUBLISHER.equals(b.getMaterialMode()) && Boolean.TRUE.equals(b.getMaterialPicked()))
+        {
+            throw new ServiceException("接单人已领取您寄存的材料，不能直接收回结单，请发起申诉由门店介入处理材料归还与积分退回");
+        }
         int hours = overdueReclaimHours();
         long unlockAt = b.getDeadline().getTime() + hours * 3_600_000L;
         if (System.currentTimeMillis() < unlockAt)
@@ -276,7 +282,7 @@ public class CraftBountyServiceImpl implements ICraftBountyService
         honorService.assertNotBanned(memberId);
         CraftBounty b = bountyMapper.selectBountyForUpdate(bountyId);
         if (b == null || !CraftBounty.OPEN.equals(b.getStatus()) || !b.getDeadline().after(new Date())) throw new ServiceException("该悬赏已不接受申请");
-        if (memberId.equals(b.getPublisherId())) throw new ServiceException("不能接自己发布的悬赏");
+        assertDifferentPerson(b.getPublisherId(), memberId);
         String value = text(note, "申请说明", 100, false);
         if (!value.isEmpty() && CONTACT.matcher(value).find()) throw new ServiceException("申请说明不能包含联系方式");
         CraftBountyApply existing = bountyMapper.selectApply(bountyId, memberId);
@@ -320,8 +326,10 @@ public class CraftBountyServiceImpl implements ICraftBountyService
     {
         CraftBounty b = lockAs(bountyId, memberId, PUBLISHER);
         if (!CraftBounty.OPEN.equals(b.getStatus())) throw new ServiceException("该悬赏当前不能选定接单人");
+        if (b.getDeadline() != null && !b.getDeadline().after(new Date())) throw new ServiceException("该悬赏已过截止时间，不能再选定接单人");
         CraftBountyApply apply = takerId == null ? null : bountyMapper.selectApply(bountyId, takerId);
         if (apply == null || !CraftBountyApply.APPLIED.equals(apply.getStatus())) throw new ServiceException("该会员没有申请或已撤回申请");
+        assertDifferentPerson(b.getPublisherId(), takerId);
         honorService.assertNotBanned(takerId);
         assertTakingLimit(takerId);
         bountyMapper.updateApplyStatus(apply.getApplyId(), CraftBountyApply.APPLIED, CraftBountyApply.SELECTED);
@@ -346,11 +354,26 @@ public class CraftBountyServiceImpl implements ICraftBountyService
     {
         CraftBounty b = lockAs(bountyId, memberId, TAKER);
         if (!CraftBounty.MAKING.equals(b.getStatus())) throw new ServiceException("当前不能放弃");
+        if (CraftBounty.MATERIAL_PUBLISHER.equals(b.getMaterialMode()) && Boolean.TRUE.equals(b.getMaterialPicked()))
+        {
+            throw new ServiceException("已领取发布人寄存的材料，不能直接放弃，请发起申诉并联系门店处理材料归还");
+        }
+        Date now = new Date();
         boolean started = b.getStartedTime() != null;
+        boolean overdue = b.getDeadline() != null && !b.getDeadline().after(now);
         CraftBountyApply apply = bountyMapper.selectApply(bountyId, memberId);
         if (apply != null) bountyMapper.updateApplyStatus(apply.getApplyId(), CraftBountyApply.SELECTED, CraftBountyApply.ABANDONED);
-        // 开始制作后放弃计违约（PRD 7.7.3 第 5 条）
-        if (started) honorService.penalize(memberId, "开始制作后放弃悬赏", bountyId, "");
+        // 开始制作后放弃，或拖过截止时间仍未制作而放弃，均计违约（PRD 7.7.3 第 5 条）
+        if (started || overdue)
+        {
+            honorService.penalize(memberId, started ? "开始制作后放弃悬赏" : "超过截止时间未制作并放弃悬赏", bountyId, "");
+        }
+        // 已过截止时间时不再放回无效大厅，直接按过期退回发布人积分
+        if (overdue)
+        {
+            close(b, CraftBounty.EXPIRED, "接单人超期后放弃，悬赏已过期退回积分", "");
+            return;
+        }
         // 悬赏回到待接单，未选中的申请人可被重新选择
         bountyMapper.resetApplies(bountyId);
         b.setTakerId(null);
@@ -826,6 +849,28 @@ public class CraftBountyServiceImpl implements ICraftBountyService
         e.setImages(images);
         e.setCreateTime(new Date());
         bountyMapper.insertEvidence(e);
+    }
+
+    private void assertDifferentPerson(Long publisherId, Long takerId)
+    {
+        if (publisherId == null || takerId == null) return;
+        if (publisherId.equals(takerId)) throw new ServiceException("不能接自己发布的悬赏");
+        CraftMember pub = memberMapper.selectMemberById(publisherId);
+        CraftMember taker = memberMapper.selectMemberById(takerId);
+        if (pub == null || taker == null) return;
+        if (pub.getUnionid() != null && !pub.getUnionid().isEmpty() && pub.getUnionid().equals(taker.getUnionid()))
+        {
+            throw new ServiceException("不能接取关联账号发布的悬赏");
+        }
+        if (pub.getPhone() != null && !pub.getPhone().isEmpty() && pub.getPhone().equals(taker.getPhone()))
+        {
+            throw new ServiceException("不能接取同手机号关联账号发布的悬赏");
+        }
+    }
+
+    private static String newBountyNo()
+    {
+        return "B" + DateUtils.dateTimeNow(DateUtils.YYYYMMDDHHMMSS) + String.format("%04d", ThreadLocalRandom.current().nextInt(10000));
     }
 
     private void assertTakingLimit(Long memberId)

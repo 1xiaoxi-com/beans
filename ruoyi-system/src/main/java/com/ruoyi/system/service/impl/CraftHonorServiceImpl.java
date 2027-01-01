@@ -92,7 +92,7 @@ public class CraftHonorServiceImpl implements ICraftHonorService
         int after = honorMapper.selectCredit(takerId);
         Date now = new Date();
         honorMapper.insertCreditLog(takerId, delta, after, "悬赏评价 " + stars + " 星", bountyId, "", now);
-        if (after < ruleService.getInt("craft.credit.threshold"))
+        if (delta < 0 && after < ruleService.getInt("craft.credit.threshold"))
         {
             honorMapper.banMember(takerId, new Date(now.getTime() + ruleService.getInt("craft.credit.banDays") * 86_400_000L));
         }

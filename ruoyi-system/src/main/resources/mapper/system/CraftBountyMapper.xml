@@ -108,7 +108,7 @@
     where bounty_id=#{bountyId}
   </update>
   <update id="resubmitBounty" parameterType="com.ruoyi.system.domain.CraftBounty">
-    update craft_bounty set title=#{title},requirement=#{requirement},images=#{images},difficulty=#{difficulty},bead_size=#{beadSize},
+    update craft_bounty set bounty_no=#{bountyNo},title=#{title},requirement=#{requirement},images=#{images},difficulty=#{difficulty},bead_size=#{beadSize},
       finished_size=#{finishedSize},product_form=#{productForm},reward=#{reward},service_rate=#{serviceRate},deadline=#{deadline},
       material_mode=#{materialMode},take_mode=#{takeMode},status='REVIEWING',security_result=#{securityResult},
       review_by=null,review_time=null,reject_reason=null,refund_points=0,finish_time=null,close_reason=null,overdue_remind_deadline=null,
