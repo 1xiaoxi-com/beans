@@ -5,7 +5,6 @@
 			<text class="amount">{{ money(preview.withdrawable) }}</text>
 			<view class="calc">
 				<view class="calc-row"><text>本金余额</text><text>¥{{ money(preview.principal) }}</text></view>
-				<view class="calc-row"><text>扣回已使用的赠送金</text><text>− ¥{{ money(preview.giftUsed) }}</text></view>
 				<view class="calc-row" v-if="Number(preview.rebateDebt)"><text>抵扣返利金欠额</text><text>− ¥{{ money(preview.rebateDebt) }}</text></view>
 				<view class="calc-row" v-if="Number(preview.giftForfeit)"><text>提现后清零的赠送金</text><text>¥{{ money(preview.giftForfeit) }}</text></view>
 				<view class="calc-row" v-if="Number(preview.estimatedClawedPoints)"><text>预计扣回充值赠送积分</text><text>− {{ preview.estimatedClawedPoints }} 积分</text></view>
@@ -14,7 +13,7 @@
 				<text class="neg-warn-title">积分变负风险提示</text>
 				<text class="neg-warn-text">当前可用 {{ preview.currentPoints }} 积分，本次提现预计扣回 {{ preview.estimatedClawedPoints }} 积分，提现后积分将变为 {{ preview.pointsAfterWithdraw }}。负积分期间无法兑换商品与发布悬赏，后续消费所得积分将优先抵扣欠额。</text>
 			</view>
-			<text class="tip">只能提现本金，每次提取全部可提现金额。提现后剩余赠送金清零，并按提现金额比例扣回充值时赠送的积分。申请后由门店审核，审核期间可随时撤回。</text>
+			<text class="tip">只能提现剩余本金，每次提取全部可提现金额。提现后剩余赠送金清零，并按提现金额比例扣回充值时赠送的积分。审核期间本金与赠送金暂不可消费、暂不可充值（返利金照常可用），待审核状态支持随时撤回。</text>
 			<text class="link" @tap="openAgreement">查看《储值协议》中的提现规则</text>
 			<button class="btn" :disabled="!canApply || submitting" :loading="submitting" @tap="apply">{{ buttonText }}</button>
 		</view>
@@ -79,7 +78,7 @@
 				if (this.willNegativePoints) {
 					content += `\n\n【重要提醒】扣回后你的积分将变为 ${after}（负积分），期间将无法兑换商品和发布悬赏！确定继续提现吗？`
 				} else {
-					content += '审核期间申请金额将被冻结，待审核状态支持自行撤回。'
+					content += '审核期间本金与赠送金暂不可消费且暂不可充值，待审核状态支持自行撤回。'
 				}
 				uni.showModal({
 					title: this.willNegativePoints ? '负积分风险二次确认' : '确认申请提现',

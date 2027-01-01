@@ -9,7 +9,7 @@
 				<view class="part"><text class="part-num">{{ money(assets.gift) }}</text><text class="part-label">赠送金</text></view>
 				<view class="part"><text class="part-num">{{ money(assets.rebate) }}</text><text class="part-label">返利金</text></view>
 			</view>
-			<text class="asset-tip">余额只能到店消费，不能转给他人；消费时先扣赠送金，再扣返利金，最后扣本金。赠送金和返利金不能提现</text>
+			<text class="asset-tip">余额只能到店消费，不能转给他人；消费时先扣返利金，再扣本金，最后扣赠送金。赠送金和返利金不能提现</text>
 		</view>
 
 		<view class="list">
