@@ -27,3 +27,7 @@ export function grantCoupon(data) {
 export function verifyCoupon(data) {
   return request({ url: '/craft/coupon/verify', method: 'post', data })
 }
+
+export function listUsableCoupons(memberId, bizType) {
+  return request({ url: '/craft/coupon/usable', method: 'get', params: { memberId, bizType } })
+}

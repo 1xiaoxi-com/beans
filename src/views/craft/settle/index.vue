@@ -47,7 +47,12 @@
         </template>
       </el-table-column>
       <el-table-column label="渠道" width="90" align="center"><template #default="scope">{{ channelLabel(scope.row.payChannel) }}</template></el-table-column>
-      <el-table-column label="储值价合计" width="100" align="right"><template #default="scope">¥{{ money(scope.row.storedAmount) }}</template></el-table-column>
+      <el-table-column label="储值价合计" width="130" align="right">
+        <template #default="scope">
+          ¥{{ money(scope.row.storedAmount) }}
+          <div v-if="Number(scope.row.couponDiscount) > 0" class="sub ok">券减 ¥{{ money(scope.row.couponDiscount) }} · {{ scope.row.couponName || '优惠券' }}</div>
+        </template>
+      </el-table-column>
       <el-table-column label="余额扣款" width="150" align="right">
         <template #default="scope">
           <template v-if="Number(scope.row.deductAmount)">
@@ -112,7 +117,8 @@ function handleExport() {
 }
 function handleRevoke(row) {
   const cashNote = Number(row.cashAmount) > 0 ? `；该单含现场补差价 ¥${money(row.cashAmount)}，请线下另行退还顾客` : ''
-  proxy.$prompt(`撤销后储值扣款按原明细退回，积分和邀请返利冲回（不足时允许为负）${cashNote}。消费单：${row.settleNo}`, '撤销结算', {
+  const couponNote = row.memberCouponId ? '；已核销的优惠券将同步退回（未过期时可再次使用）' : ''
+  proxy.$prompt(`撤销后储值扣款按原明细退回，积分和邀请返利冲回（不足时允许为负）${cashNote}${couponNote}。消费单：${row.settleNo}`, '撤销结算', {
     inputPlaceholder: '请填写撤销原因', inputValidator: v => !!v?.trim() || '请填写撤销原因', confirmButtonText: '确定撤销', type: 'warning'
   }).then(({ value }) => revokeSettle(row.settleId, value.trim())).then(() => { proxy.$modal.msgSuccess('已撤销'); getList() }).catch(() => {})
 }
@@ -123,4 +129,5 @@ listPackage({ pageNum: 1, pageSize: 200 }).then(res => { packageOptions.value = 
 <style scoped>
 .sub { font-size: 12px; color: #909399; }
 .warn { color: #e6a23c; }
+.ok { color: #67c23a; }
 </style>
