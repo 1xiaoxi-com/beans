@@ -81,6 +81,14 @@ public class CraftCouponController extends BaseController
         return success(couponService.grantToMember(couponId, memberId, remark, getUsername()));
     }
 
+    /** 开台结算窗口拉取指定会员可用优惠券 */
+    @PreAuthorize("@ss.hasAnyPermi('craft:table:close,craft:table:list,craft:coupon:list')")
+    @GetMapping("/usable")
+    public AjaxResult usable(Long memberId, String bizType)
+    {
+        return success(couponService.listUsableForSettle(memberId, bizType));
+    }
+
     /** 门店输入券码核销 */
     @PreAuthorize("@ss.hasPermi('craft:coupon:edit')")
     @Log(title = "优惠券核销", businessType = BusinessType.UPDATE)

@@ -21,7 +21,10 @@ public interface CraftCouponMapper
     int countMemberUsable(@Param("memberId") Long memberId, @Param("now") Date now);
     int insertMemberCoupon(CraftMemberCoupon record);
     List<CraftMemberCoupon> selectMemberCouponList(CraftMemberCoupon query);
+    List<CraftMemberCoupon> selectUsableMemberCoupons(@Param("memberId") Long memberId, @Param("bizType") String bizType, @Param("now") Date now);
+    CraftMemberCoupon selectMemberCouponByIdForUpdate(Long memberCouponId);
     CraftMemberCoupon selectMemberCouponByCodeForUpdate(String couponCode);
     int markUsed(@Param("memberCouponId") Long memberCouponId, @Param("usedTime") Date usedTime, @Param("verifyBy") String verifyBy, @Param("verifyRemark") String verifyRemark);
+    int restoreMemberCoupon(@Param("memberCouponId") Long memberCouponId, @Param("status") String status, @Param("verifyRemark") String verifyRemark);
     int expireOverdue(@Param("now") Date now);
 }

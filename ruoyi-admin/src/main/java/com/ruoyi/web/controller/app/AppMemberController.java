@@ -223,6 +223,8 @@ public class AppMemberController extends BaseController
             item.put("actualMinutes", s.getActualMinutes());
             item.put("packages", s.getItems() == null ? List.of() : s.getItems().stream().map(i -> i.getPackageName()).toList());
             item.put("payChannel", s.getPayChannel());
+            item.put("couponName", s.getCouponName());
+            item.put("couponDiscount", s.getCouponDiscount());
             item.put("deductAmount", s.getDeductAmount());
             item.put("cashAmount", s.getCashAmount());
             item.put("points", s.getPoints());

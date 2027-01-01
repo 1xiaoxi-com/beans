@@ -19,6 +19,7 @@ import com.ruoyi.common.utils.SecurityUtils;
 import com.ruoyi.system.domain.CraftBalanceAccount;
 import com.ruoyi.system.domain.CraftBalanceLog;
 import com.ruoyi.system.domain.CraftMember;
+import com.ruoyi.system.domain.CraftMemberCoupon;
 import com.ruoyi.system.domain.CraftMessage;
 import com.ruoyi.system.domain.CraftPackage;
 import com.ruoyi.system.domain.CraftPointsAccount;
@@ -32,6 +33,7 @@ import com.ruoyi.system.mapper.CraftPackageMapper;
 import com.ruoyi.system.mapper.CraftSettlementMapper;
 import com.ruoyi.system.mapper.CraftTableMapper;
 import com.ruoyi.system.service.ICraftBalanceService;
+import com.ruoyi.system.service.ICraftCouponService;
 import com.ruoyi.system.service.ICraftInviteService;
 import com.ruoyi.system.service.ICraftMemberCodeService;
 import com.ruoyi.system.service.ICraftMessageService;
@@ -91,6 +93,9 @@ public class CraftSettlementServiceImpl implements ICraftSettlementService
     @Autowired
     private ICraftMemberCodeService memberCodeService;
 
+    @Autowired
+    private ICraftCouponService couponService;
+
     @Override public List<CraftSettlement> selectSettlementList(CraftSettlement settlement) { return settlementMapper.selectSettlementList(settlement); }
     @Override public CraftSettlement selectSettlementById(Long settleId) { return settlementMapper.selectSettlementById(settleId); }
     @Override public List<CraftSettlement> selectMemberSettlements(Long memberId) { return settlementMapper.selectMemberSettlements(memberId); }
@@ -115,7 +120,11 @@ public class CraftSettlementServiceImpl implements ICraftSettlementService
         if (session.getMemberId() != null)
         {
             CraftMember member = memberMapper.selectMemberById(session.getMemberId());
-            if (member != null) result.put("member", memberBrief(member));
+            if (member != null)
+            {
+                result.put("member", memberBrief(member));
+                result.put("coupons", couponService.listUsableForSettle(member.getMemberId(), bizType));
+            }
         }
         result.put("matchedPackage", CraftPackage.BIZ_BEAD.equals(bizType) ? packageService.matchByDuration(bizType, minutes) : null);
         CraftPackage query = new CraftPackage();
@@ -230,46 +239,76 @@ public class CraftSettlementServiceImpl implements ICraftSettlementService
             points += pkg.getPoints();
         }
         settlement.setStoredAmount(storedAmount);
+        settlement.setCouponDiscount(BigDecimal.ZERO);
         settlement.setPoints(points);
+
+        // 优惠券自动核销抵扣：支持储值 / 现场支付，不可与美团/抖音团购叠加；锁定并校验放在消耗会员码之前，防止券失效时白费顾客的码
+        CraftMemberCoupon usedCoupon = null;
+        BigDecimal couponDiscount = BigDecimal.ZERO;
+        if (request.getMemberCouponId() != null)
+        {
+            if (member == null) throw new ServiceException("使用优惠券必须关联会员");
+            if (finalPackages.isEmpty() || storedAmount.signum() <= 0) throw new ServiceException("未匹配到套餐，不能使用优惠券");
+            if (!CHANNEL_STORED.equals(request.getPayChannel()) && !CHANNEL_ONSITE.equals(request.getPayChannel()))
+            {
+                throw new ServiceException("美团/抖音团购渠道不可叠加门店优惠券");
+            }
+            usedCoupon = couponService.lockAndValidateForSettle(request.getMemberCouponId(), memberId, bizType, storedAmount, closeTime);
+            couponDiscount = couponService.calculateDiscount(usedCoupon, storedAmount);
+            settlement.setMemberCouponId(usedCoupon.getMemberCouponId());
+            settlement.setCouponName(usedCoupon.getCouponName());
+            settlement.setCouponDiscount(couponDiscount);
+        }
+
+        BigDecimal payableAmount = storedAmount.subtract(couponDiscount);
+        if (payableAmount.signum() < 0) payableAmount = BigDecimal.ZERO;
+
         BigDecimal actualDeduct = BigDecimal.ZERO;
         BigDecimal cashAmount = BigDecimal.ZERO;
         if (CHANNEL_STORED.equals(request.getPayChannel()))
         {
-            // 储值渠道：必须关联会员且匹配到套餐；余额不足但 > 0 时支持勾选「混合支付（余额 + 现场补差价）」
+            // 储值渠道：必须关联会员且匹配到套餐；余额不足折后应付但 > 0 时支持勾选「混合支付（余额 + 现场补差价）」
             if (member == null) throw new ServiceException("储值支付必须关联会员");
             // 使用余额前必须绑定手机号（PRD 7.1 第 3 条）
             if (member.getPhone() == null || member.getPhone().isEmpty()) throw new ServiceException("该会员未绑定手机号，不能使用余额。请让顾客在小程序「我的」里绑定手机号");
             if (finalPackages.isEmpty()) throw new ServiceException("未匹配到套餐，不能使用储值支付，请改选套餐或选择其他渠道");
-            CraftBalanceAccount account = balanceService.getAccount(memberId);
-            BigDecimal spendable = balanceService.spendable(account);
-            if (spendable.compareTo(storedAmount) >= 0)
+            if (payableAmount.signum() > 0)
             {
-                actualDeduct = storedAmount;
-            }
-            else if (spendable.signum() > 0 && Boolean.TRUE.equals(request.getAllowMixed()))
-            {
-                actualDeduct = spendable;
-                cashAmount = storedAmount.subtract(spendable);
-            }
-            else
-            {
-                throw new ServiceException("余额不足：需 " + storedAmount.setScale(2) + " 元，可用 " + spendable.setScale(2) + " 元。可勾选混合支付（现场补差价）或改选其他渠道");
-            }
-            // 储值扣款必须有顾客出示会员码的证明。必须放在所有校验的最后：Redis 删除不随事务回滚，前面的校验不通过时不能废掉顾客的码
-            String memberCode = trim(request.getMemberCode());
-            if (memberCode != null)
-            {
-                if (!memberId.equals(memberCodeService.consume(memberCode))) throw new ServiceException("扫到的会员码不是本次结算的会员，请让该会员出示会员码");
-            }
-            else if (!memberCodeService.useVerified(memberId, username, session.getSessionId()))
-            {
-                throw new ServiceException("储值扣款请让顾客出示会员码");
+                CraftBalanceAccount account = balanceService.getAccount(memberId);
+                BigDecimal spendable = balanceService.spendable(account);
+                if (spendable.compareTo(payableAmount) >= 0)
+                {
+                    actualDeduct = payableAmount;
+                }
+                else if (spendable.signum() > 0 && Boolean.TRUE.equals(request.getAllowMixed()))
+                {
+                    actualDeduct = spendable;
+                    cashAmount = payableAmount.subtract(spendable);
+                }
+                else
+                {
+                    throw new ServiceException("余额不足：需 " + payableAmount.setScale(2, RoundingMode.HALF_UP) + " 元，可用 " + spendable.setScale(2, RoundingMode.HALF_UP) + " 元。可勾选混合支付（现场补差价）或改选其他渠道");
+                }
+                // 储值扣款必须有顾客出示会员码的证明。必须放在所有校验的最后：Redis 删除不随事务回滚，前面的校验不通过时不能废掉顾客的码
+                String memberCode = trim(request.getMemberCode());
+                if (memberCode != null)
+                {
+                    if (!memberId.equals(memberCodeService.consume(memberCode))) throw new ServiceException("扫到的会员码不是本次结算的会员，请让该会员出示会员码");
+                }
+                else if (!memberCodeService.useVerified(memberId, username, session.getSessionId()))
+                {
+                    throw new ServiceException("储值扣款请让顾客出示会员码");
+                }
             }
         }
         settlement.setCashAmount(cashAmount);
 
         tableService.closeTable(seat.getSeatId(), username);
         settlementMapper.insertSettlement(settlement);
+        if (usedCoupon != null)
+        {
+            couponService.markUsedForSettlement(usedCoupon, settlement.getSettleNo(), closeTime, username);
+        }
         for (CraftPackage pkg : finalPackages)
         {
             CraftSettlementItem item = new CraftSettlementItem();
@@ -325,11 +364,12 @@ public class CraftSettlementServiceImpl implements ICraftSettlementService
             balanceService.change(settlement.getMemberId(), ICraftBalanceService.BIZ_SETTLE_REVOKE, settlement.getSettleNo(),
                     settlement.getDeductPrincipal(), settlement.getDeductGift(), settlement.getDeductRebate(), "撤销结算退回", username, value, false);
         }
+        boolean couponRestored = couponService.restoreFromSettlement(settlement.getMemberCouponId(), settlement.getSettleNo(), username);
         inviteService.onSettleRevoked(settlement, username);
         if (settlement.getMemberId() != null)
         {
-            messageService.notify(settlement.getMemberId(), CraftMessage.POINTS, "结算已撤销",
-                    "消费单 " + settlement.getSettleNo() + " 已撤销，积分与扣款已按原路退回", "/pages/records/records");
+            String msg = "消费单 " + settlement.getSettleNo() + " 已撤销，积分与扣款已按原路退回" + (couponRestored ? "，已核销的优惠券已退回" : "");
+            messageService.notify(settlement.getMemberId(), CraftMessage.POINTS, "结算已撤销", msg, "/pages/records/records");
         }
     }
 
@@ -341,6 +381,10 @@ public class CraftSettlementServiceImpl implements ICraftSettlementService
                 : String.join("、", settlement.getItems().stream().map(CraftSettlementItem::getPackageName).toList());
         StringBuilder text = new StringBuilder();
         text.append(packageName).append("，渠道 ").append(channel);
+        if (settlement.getCouponDiscount() != null && settlement.getCouponDiscount().signum() > 0)
+        {
+            text.append("，用券抵扣 ").append(settlement.getCouponDiscount().setScale(2, RoundingMode.HALF_UP).toPlainString()).append(" 元");
+        }
         if (settlement.getDeductAmount() != null && settlement.getDeductAmount().signum() > 0)
         {
             text.append("，扣余额 ").append(settlement.getDeductAmount().setScale(2, RoundingMode.HALF_UP).toPlainString()).append(" 元");

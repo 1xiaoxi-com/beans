@@ -119,7 +119,9 @@ public class CraftInviteServiceImpl implements ICraftInviteService
         if (first) inviteMapper.updateFirstSettle(invite.getInviteeId(), settlement.getSettleId(), settlement.getCloseTime());
         if (overTimes || overDays) return;
 
-        BigDecimal base = settlement.getStoredAmount();
+        BigDecimal discount = settlement.getCouponDiscount() == null ? BigDecimal.ZERO : settlement.getCouponDiscount();
+        BigDecimal base = settlement.getStoredAmount().subtract(discount);
+        if (base.signum() < 0) base = BigDecimal.ZERO;
         Map<String, Object> snapshot = new LinkedHashMap<>();
         CraftRebate rebate = new CraftRebate();
         rebate.setInviteeId(invite.getInviteeId());

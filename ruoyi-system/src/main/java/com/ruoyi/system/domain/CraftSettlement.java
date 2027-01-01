@@ -52,6 +52,11 @@ public class CraftSettlement extends BaseEntity
     private String payChannel;
     @Excel(name = "储值价合计")
     private BigDecimal storedAmount;
+    private Long memberCouponId;
+    @Excel(name = "优惠券")
+    private String couponName;
+    @Excel(name = "券抵扣")
+    private BigDecimal couponDiscount;
     @Excel(name = "余额扣款")
     private BigDecimal deductAmount;
     @Excel(name = "现场补差")
@@ -115,6 +120,12 @@ public class CraftSettlement extends BaseEntity
     public void setPayChannel(String payChannel) { this.payChannel = payChannel; }
     public BigDecimal getStoredAmount() { return storedAmount; }
     public void setStoredAmount(BigDecimal storedAmount) { this.storedAmount = storedAmount; }
+    public Long getMemberCouponId() { return memberCouponId; }
+    public void setMemberCouponId(Long memberCouponId) { this.memberCouponId = memberCouponId; }
+    public String getCouponName() { return couponName; }
+    public void setCouponName(String couponName) { this.couponName = couponName; }
+    public BigDecimal getCouponDiscount() { return couponDiscount; }
+    public void setCouponDiscount(BigDecimal couponDiscount) { this.couponDiscount = couponDiscount; }
     public BigDecimal getDeductAmount() { return deductAmount; }
     public void setDeductAmount(BigDecimal deductAmount) { this.deductAmount = deductAmount; }
     public BigDecimal getCashAmount() { return cashAmount; }

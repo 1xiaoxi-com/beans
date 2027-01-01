@@ -113,6 +113,20 @@
     order by mc.member_coupon_id desc
   </select>
 
+  <select id="selectUsableMemberCoupons" resultMap="MemberCouponResult">
+    select mc.*,m.member_no,m.nickname as member_nickname
+    from craft_member_coupon mc join craft_member m on m.member_id=mc.member_id
+    where mc.member_id=#{memberId} and mc.status='UNUSED' and mc.expire_time&gt;#{now}
+    <if test="bizType != null and bizType != ''">and (mc.biz_type='ALL' or mc.biz_type=#{bizType})</if>
+    order by mc.expire_time asc, mc.member_coupon_id asc
+  </select>
+
+  <select id="selectMemberCouponByIdForUpdate" resultMap="MemberCouponResult">
+    select mc.*,m.member_no,m.nickname as member_nickname
+    from craft_member_coupon mc join craft_member m on m.member_id=mc.member_id
+    where mc.member_coupon_id=#{memberCouponId} for update
+  </select>
+
   <select id="selectMemberCouponByCodeForUpdate" resultMap="MemberCouponResult">
     select mc.*,m.member_no,m.nickname as member_nickname
     from craft_member_coupon mc join craft_member m on m.member_id=mc.member_id
@@ -122,6 +136,11 @@
   <update id="markUsed">
     update craft_member_coupon set status='USED',used_time=#{usedTime},verify_by=#{verifyBy},verify_remark=coalesce(#{verifyRemark},verify_remark)
     where member_coupon_id=#{memberCouponId} and status='UNUSED'
+  </update>
+
+  <update id="restoreMemberCoupon">
+    update craft_member_coupon set status=#{status},used_time=null,verify_by='',verify_remark=#{verifyRemark}
+    where member_coupon_id=#{memberCouponId} and status='USED'
   </update>
 
   <update id="expireOverdue">

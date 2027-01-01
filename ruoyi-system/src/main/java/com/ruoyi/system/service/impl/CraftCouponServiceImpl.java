@@ -1,6 +1,7 @@
 package com.ruoyi.system.service.impl;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -120,6 +121,87 @@ public class CraftCouponServiceImpl implements ICraftCouponService
         record.setUsedTime(now);
         record.setVerifyBy(operator);
         return record;
+    }
+
+    @Override
+    public List<CraftMemberCoupon> listUsableForSettle(Long memberId, String bizType)
+    {
+        if (memberId == null) return List.of();
+        Date now = new Date();
+        couponMapper.expireOverdue(now);
+        return couponMapper.selectUsableMemberCoupons(memberId, bizType, now);
+    }
+
+    @Override
+    public CraftMemberCoupon lockAndValidateForSettle(Long memberCouponId, Long memberId, String bizType, BigDecimal orderAmount, Date now)
+    {
+        if (memberCouponId == null) return null;
+        if (memberId == null) throw new ServiceException("使用优惠券必须关联会员");
+        CraftMemberCoupon record = couponMapper.selectMemberCouponByIdForUpdate(memberCouponId);
+        if (record == null) throw new ServiceException("所选优惠券不存在");
+        if (!memberId.equals(record.getMemberId())) throw new ServiceException("所选优惠券不属于当前结算会员");
+        if (CraftMemberCoupon.STATUS_USED.equals(record.getStatus())) throw new ServiceException("该优惠券已被核销，请刷新后重试");
+        if (CraftMemberCoupon.STATUS_EXPIRED.equals(record.getStatus()) || (record.getExpireTime() != null && !record.getExpireTime().after(now)))
+        {
+            couponMapper.expireOverdue(now);
+            throw new ServiceException("该优惠券已过期，无法使用");
+        }
+        String couponBiz = record.getBizType() == null ? "ALL" : record.getBizType();
+        if (!"ALL".equals(couponBiz) && !couponBiz.equals(bizType))
+        {
+            throw new ServiceException("该优惠券仅限" + ("NAIL".equals(couponBiz) ? "美甲" : "拼豆") + "业务使用");
+        }
+        BigDecimal min = record.getMinAmount() == null ? BigDecimal.ZERO : record.getMinAmount();
+        if (orderAmount == null || orderAmount.compareTo(min) < 0)
+        {
+            throw new ServiceException("该优惠券需满 ¥" + min.setScale(2, RoundingMode.HALF_UP) + " 才可使用");
+        }
+        return record;
+    }
+
+    @Override
+    public BigDecimal calculateDiscount(CraftMemberCoupon coupon, BigDecimal orderAmount)
+    {
+        if (coupon == null || orderAmount == null || orderAmount.signum() <= 0) return BigDecimal.ZERO;
+        BigDecimal discount;
+        if (CraftCoupon.TYPE_DISCOUNT.equals(coupon.getType()))
+        {
+            BigDecimal rate = coupon.getDiscountRate();
+            if (rate == null || rate.compareTo(BigDecimal.ONE) < 0 || rate.compareTo(BigDecimal.TEN) >= 0) return BigDecimal.ZERO;
+            BigDecimal payable = orderAmount.multiply(rate).divide(BigDecimal.TEN, 2, RoundingMode.HALF_UP);
+            discount = orderAmount.subtract(payable);
+        }
+        else
+        {
+            discount = coupon.getDiscountAmount() == null ? BigDecimal.ZERO : coupon.getDiscountAmount().setScale(2, RoundingMode.HALF_UP);
+        }
+        if (discount.signum() < 0) return BigDecimal.ZERO;
+        if (discount.compareTo(orderAmount) > 0) return orderAmount.setScale(2, RoundingMode.HALF_UP);
+        return discount.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    @Override
+    public void markUsedForSettlement(CraftMemberCoupon coupon, String settleNo, Date usedTime, String operator)
+    {
+        if (coupon == null) return;
+        String remark = "开台结算核销 · " + settleNo;
+        if (couponMapper.markUsed(coupon.getMemberCouponId(), usedTime, operator, remark) != 1)
+        {
+            throw new ServiceException("优惠券状态已变化，请刷新重试");
+        }
+    }
+
+    @Override
+    public boolean restoreFromSettlement(Long memberCouponId, String settleNo, String operator)
+    {
+        if (memberCouponId == null) return false;
+        CraftMemberCoupon record = couponMapper.selectMemberCouponByIdForUpdate(memberCouponId);
+        if (record == null || !CraftMemberCoupon.STATUS_USED.equals(record.getStatus())) return false;
+        Date now = new Date();
+        boolean stillValid = record.getExpireTime() == null || record.getExpireTime().after(now);
+        String targetStatus = stillValid ? CraftMemberCoupon.STATUS_UNUSED : CraftMemberCoupon.STATUS_EXPIRED;
+        String note = (stillValid ? "结算撤销退回 · " : "结算撤销退回（已过期） · ") + settleNo;
+        return couponMapper.restoreMemberCoupon(memberCouponId, targetStatus, note) == 1;
     }
 
     @Override
