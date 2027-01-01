@@ -54,7 +54,7 @@
             <div v-else-if="payChannel === 'STORED' && isMixed" class="mixed-tip">
               余额不足折后应付，将采用 <strong>混合支付</strong>：扣余额 <strong>¥{{ mixedDeduct.toFixed(2) }}</strong> + 现场补差价 <strong>¥{{ mixedCash.toFixed(2) }}</strong>
             </div>
-            <div class="form-tip">储值扣款需要顾客出示会员码，按赠送金 → 返利金 → 本金的顺序扣款。美团 / 抖音客人请先在平台商家端核销团购券</div>
+            <div class="form-tip">储值扣款需要顾客出示会员码，按返利金 → 本金 → 赠送金的顺序扣款。美团 / 抖音客人请先在平台商家端核销团购券</div>
           </el-form-item>
           <el-form-item v-if="needCode" label="会员码" required>
             <el-input ref="codeRef" v-model="memberCode" placeholder="请顾客出示会员码，扫码后直接结算" clearable @keyup.enter="submit" />

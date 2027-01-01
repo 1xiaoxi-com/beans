@@ -110,8 +110,7 @@
         <el-descriptions-item label="赠送金">¥{{ money(assets.gift) }}</el-descriptions-item>
         <el-descriptions-item label="返利金"><span :class="{ minus: Number(assets.rebate) < 0 }">¥{{ money(assets.rebate) }}</span></el-descriptions-item>
         <el-descriptions-item label="提现冻结">¥{{ money(assets.withdrawFrozen) }}</el-descriptions-item>
-        <el-descriptions-item label="已用赠送金">¥{{ money(assets.giftUsed) }}</el-descriptions-item>
-        <el-descriptions-item label="可提现">¥{{ money(assets.withdrawable) }}</el-descriptions-item>
+        <el-descriptions-item label="可提现" :span="2">¥{{ money(assets.withdrawable) }}</el-descriptions-item>
       </el-descriptions>
       <el-tabs v-model="logTab" @tab-change="logQuery.pageNum = 1; loadLogs()">
         <el-tab-pane label="余额流水" name="balance" />

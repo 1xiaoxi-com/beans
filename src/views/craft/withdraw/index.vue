@@ -18,7 +18,7 @@
       <el-col :span="1.5">
         <el-button type="warning" plain icon="Download" @click="handleExport" v-hasPermi="['craft:withdraw:list']">导出 Excel</el-button>
       </el-col>
-      <el-col :span="1.5"><span class="list-tip">审核期间申请金额冻结。审核通过后按充值订单从新到旧分摊，1 年内的订单自动发起微信原路退款；退款失败可重试，或改为线下转账后登记</span></el-col>
+      <el-col :span="1.5"><span class="list-tip">审核期间本金与赠送金暂不可消费、暂不可充值。审核通过后按充值订单从新到旧分摊，1 年内的订单自动发起微信原路退款；退款失败可重试，或改为线下转账后登记</span></el-col>
       <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
     </el-row>
 
@@ -51,7 +51,7 @@
       <el-table-column label="提现金额" width="110" align="right"><template #default="scope"><strong>¥{{ money(scope.row.amount) }}</strong></template></el-table-column>
       <el-table-column label="计算明细" min-width="240">
         <template #default="scope">
-          <div class="sub">本金 ¥{{ money(scope.row.principal) }} − 已用赠送金 ¥{{ money(scope.row.giftUsed) }} − 返利金欠额 ¥{{ money(scope.row.rebateDebt) }}</div>
+          <div class="sub">本金 ¥{{ money(scope.row.principal) }}<template v-if="Number(scope.row.giftUsed) > 0"> − 历史已用赠送金 ¥{{ money(scope.row.giftUsed) }}</template><template v-if="Number(scope.row.rebateDebt) > 0"> − 返利金欠额 ¥{{ money(scope.row.rebateDebt) }}</template></div>
           <div class="sub">清零赠送金 ¥{{ money(scope.row.giftForfeit) }}<template v-if="!['PENDING', 'REJECTED', 'CANCELLED'].includes(scope.row.status)"> · 扣回积分 {{ scope.row.clawedPoints }}</template></div>
         </template>
       </el-table-column>
